@@ -98,25 +98,49 @@ final class Core {
     }
 
     /**
-     * Tells the platform the SDK is in this build, once per app version, identified by the app's package name (no key).
-     * Runs on every install, paired or not: the platform's own verification install is what proves it.
+     * Tells the platform the SDK is in this build, identified by the app's package name (no key to configure), with proof:
+     * a key attested by Android names the package and the certificates that signed the app, so only the Play-signed build
+     * counts. Runs on every install, paired or not: the platform's own verification install is what proves it. Sent once
+     * per app version; a refused proof is tried again on a later start, at most every few hours (the developer may fix the
+     * signing key they entered). Phones that cannot attest (below Android 7) send the old unsigned report.
      */
     private static void reportPresence() {
         long version = versionCode();
         SharedPreferences prefs = prefs();
         if (prefs.getLong("presenceVersion", -1) == version && Testeloper.VERSION.equals(prefs.getString("presenceSdk", ""))) return;
+        long now = System.currentTimeMillis();
+        if (now - prefs.getLong("presenceTriedAt", 0) < PRESENCE_RETRY_MS) return;
+        prefs.edit().putLong("presenceTriedAt", now).apply();
         try {
             JSONObject body = new JSONObject()
                 .put("packageName", app.getPackageName())
                 .put("sdkVersion", Testeloper.VERSION)
                 .put("appVersionCode", Math.max(1, version));
-            Http.Response response = http.post("/api/v1/sdk/reports", body, null, null);
-            // A refusal will not get better by repeating it on every start.
-            if (response.code < 500) prefs.edit().putLong("presenceVersion", version).putString("presenceSdk", Testeloper.VERSION).apply();
-            if (!response.ok()) Log.w(TAG, "Presence not accepted (HTTP " + response.code + ")");
+            Http.Response challenge = http.post("/api/v1/sdk/pair/challenge", new JSONObject().put("packageName", app.getPackageName()), null, null);
+            String value = challenge.ok() && challenge.body != null ? challenge.body.optString("challenge", "") : "";
+            List<String> chain = value.isEmpty() ? null : InstallKey.presence(Base64.decode(value, Base64.NO_WRAP));
+            Http.Response response;
+            if (chain != null) {
+                body.put("attestation", new JSONArray(chain));
+                response = http.post("/api/v1/sdk/attest", body, null, null);
+            } else {
+                response = http.post("/api/v1/sdk/reports", body, null, null);
+            }
+            if (response.ok()) prefs.edit().putLong("presenceVersion", version).putString("presenceSdk", Testeloper.VERSION).apply();
+            else Log.w(TAG, "Presence not accepted: " + refusal(response));
         } catch (Throwable t) {
             Log.i(TAG, "Presence not reported yet (offline?): " + t);
         }
+    }
+
+    /** A refused proof is tried again on a later start, but not more often than this. */
+    private static final long PRESENCE_RETRY_MS = 6 * 60 * 60 * 1000L;
+
+    /** The platform's error code and reason, e.g. "sdk_attestation_rejected (signing_key)", for the developer's logcat. */
+    private static String refusal(Http.Response response) {
+        if (response.body == null) return "HTTP " + response.code;
+        String detail = response.body.optString("detail", response.body.optString("title", ""));
+        return "HTTP " + response.code + " " + response.body.optString("code", "") + (detail.isEmpty() ? "" : ": " + detail);
     }
 
     /** Once per process: the last process may have died without closing its session, and Android may say why. */
@@ -191,7 +215,7 @@ final class Core {
         String token = response.ok() && response.body != null ? response.body.optString("token", "") : "";
         if (token.isEmpty()) {
             InstallKey.delete();
-            Log.w(TAG, "Pairing refused: HTTP " + response.code + (response.body != null ? " " + response.body.optString("code") : ""));
+            Log.w(TAG, "Pairing refused: " + refusal(response));
             return false;
         }
         boolean signed = chain != null && !"none".equals(response.body.optString("attestation", "none"));

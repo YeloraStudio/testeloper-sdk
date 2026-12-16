@@ -16,8 +16,19 @@ public final class PairActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        handle(getIntent());
+    }
+
+    /** A second code while this activity is still on top (singleTop) arrives here instead of a new activity. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        handle(intent);
+    }
+
+    private void handle(Intent intent) {
         try {
-            String code = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_CODE);
+            String code = intent == null ? null : intent.getStringExtra(EXTRA_CODE);
             if (code != null && !code.trim().isEmpty()) {
                 // In case the app turned automatic start off and has not started the SDK yet.
                 Core.start(getApplication());
@@ -28,11 +39,13 @@ public final class PairActivity extends Activity {
                         Toast.makeText(app, paired ? "Testeloper ile eşleşti" : "Eşleşme olmadı. Testeloper uygulamasından tekrar dene.", Toast.LENGTH_SHORT).show();
                     }
                 });
+                // The app opens in its own task; this activity lives in a separate, empty one that goes away with it.
                 Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
-                if (launch != null) startActivity(launch);
+                if (launch != null) startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             }
         } catch (Throwable ignored) {
         }
-        finish();
+        if (android.os.Build.VERSION.SDK_INT >= 21) finishAndRemoveTask();
+        else finish();
     }
 }

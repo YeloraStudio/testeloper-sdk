@@ -23,7 +23,9 @@
             android:name="com.yelora.testeloper.sdk.PairActivity"
             android:exported="true"
             android:excludeFromRecents="true"
+            android:launchMode="singleTop"
             android:noHistory="true"
+            android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <!-- Beacon: lets the tester app see apps with the SDK through <queries>, without QUERY_ALL_PACKAGES. -->
             <intent-filter>

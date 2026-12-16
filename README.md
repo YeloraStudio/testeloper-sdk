@@ -12,7 +12,7 @@ Add it before you register your app on Testeloper, and remove it before you go t
 dependencyResolutionManagement { repositories { maven("https://jitpack.io") } }
 
 // app/build.gradle.kts
-dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.2.0") }
+dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.3.0") }
 ```
 
 That's all: no key, no code. The SDK starts by itself and stays idle until a tester pairs it from the Testeloper app.
@@ -27,7 +27,7 @@ Uygulamanızı Testeloper'a kaydetmeden önce ekleyin, üretime çıkmadan önce
 dependencyResolutionManagement { repositories { maven("https://jitpack.io") } }
 
 // app/build.gradle.kts
-dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.2.0") }
+dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.3.0") }
 ```
 
 Bu kadar: anahtar yok, kod yok. SDK kendiliğinden başlar, bir tester Testeloper uygulamasından eşleştirene kadar hiçbir şey yapmaz.

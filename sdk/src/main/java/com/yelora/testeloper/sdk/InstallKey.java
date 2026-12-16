@@ -21,16 +21,34 @@ import java.util.List;
  */
 final class InstallKey {
     private static final String ALIAS = "com.yelora.testeloper.install";
+    /** A throwaway key that only carries the presence proof (which app, signed by what); deleted right after. */
+    private static final String PRESENCE_ALIAS = "com.yelora.testeloper.presence";
 
     private InstallKey() {
     }
 
     /** A fresh key for this pairing and its attestation chain (leaf first, base64 DER), or null if the phone cannot attest. */
     static List<String> create(byte[] challenge) {
+        return attest(ALIAS, challenge);
+    }
+
+    /**
+     * An attestation chain for a presence report: Android writes the app's package and signing certificates into it, so
+     * the platform learns the build is the Play-signed one. The key is not kept. Null if the phone cannot attest.
+     */
+    static List<String> presence(byte[] challenge) {
+        try {
+            return attest(PRESENCE_ALIAS, challenge);
+        } finally {
+            delete(PRESENCE_ALIAS);
+        }
+    }
+
+    private static List<String> attest(String alias, byte[] challenge) {
         if (Build.VERSION.SDK_INT < 24) return null;
         try {
-            delete();
-            KeyGenParameterSpec spec = new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN)
+            delete(alias);
+            KeyGenParameterSpec spec = new KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
                 .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
                 .setDigests(KeyProperties.DIGEST_SHA256)
                 .setAttestationChallenge(challenge)
@@ -38,23 +56,27 @@ final class InstallKey {
             KeyPairGenerator generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore");
             generator.initialize(spec);
             generator.generateKeyPair();
-            Certificate[] chain = store().getCertificateChain(ALIAS);
+            Certificate[] chain = store().getCertificateChain(alias);
             if (chain == null || chain.length < 2) {
-                delete();
+                delete(alias);
                 return null;
             }
             List<String> encoded = new ArrayList<>();
             for (Certificate c : chain) encoded.add(Base64.encodeToString(c.getEncoded(), Base64.NO_WRAP));
             return encoded;
         } catch (Throwable t) {
-            delete();
+            delete(alias);
             return null;
         }
     }
 
     static void delete() {
+        delete(ALIAS);
+    }
+
+    private static void delete(String alias) {
         try {
-            store().deleteEntry(ALIAS);
+            store().deleteEntry(alias);
         } catch (Throwable ignored) {
         }
     }
