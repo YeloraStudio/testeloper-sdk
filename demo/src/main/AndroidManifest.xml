@@ -3,6 +3,7 @@
     <application
         android:allowBackup="false"
         android:label="Testeloper Demo"
+        android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.Light">
         <!-- The only SDK setup an app needs: the project's key. An empty value means "not set" to the SDK. -->
         <meta-data android:name="com.yelora.testeloper.SDK_KEY" android:value="${testeloperSdkKey}" />

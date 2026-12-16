@@ -20,7 +20,8 @@ android {
 
     defaultConfig {
         applicationId = "com.yelora.testeloper.demo"
-        minSdk = 21
+        // The SDK itself goes down to 21; the demo uses adaptive icons, so 26.
+        minSdk = 26
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
