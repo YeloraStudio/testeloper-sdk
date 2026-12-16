@@ -5,43 +5,33 @@ Works in any Android app: Java, Kotlin, Flutter, React Native, Unity, .NET MAUI.
 
 ## English
 
-Add it while your app is in the closed test, and remove it before you go to production:
+Add it before you register your app on Testeloper, and remove it before you go to production:
 
 ```kotlin
 // settings.gradle.kts
 dependencyResolutionManagement { repositories { maven("https://jitpack.io") } }
 
 // app/build.gradle.kts
-dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.1.0") }
+dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.2.0") }
 ```
 
-Put your project key (developer panel) in `AndroidManifest.xml`:
-
-```xml
-<meta-data android:name="com.yelora.testeloper.SDK_KEY" android:value="tlk_..." />
-```
-
-That's all. The SDK starts by itself and stays idle until a tester pairs it from the Testeloper app.
+That's all: no key, no code. The SDK starts by itself and stays idle until a tester pairs it from the Testeloper app.
+Update Play Console's **Data safety** form before uploading (the Testeloper panel lists what to tick).
 
 ## Türkçe
 
-Uygulamanız kapalı testteyken ekleyin, üretime çıkmadan önce kaldırın:
+Uygulamanızı Testeloper'a kaydetmeden önce ekleyin, üretime çıkmadan önce kaldırın:
 
 ```kotlin
 // settings.gradle.kts
 dependencyResolutionManagement { repositories { maven("https://jitpack.io") } }
 
 // app/build.gradle.kts
-dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.1.0") }
+dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.2.0") }
 ```
 
-Proje anahtarınızı (geliştirici paneli) `AndroidManifest.xml` içine yazın:
-
-```xml
-<meta-data android:name="com.yelora.testeloper.SDK_KEY" android:value="tlk_..." />
-```
-
-Bu kadar. SDK kendiliğinden başlar, bir tester Testeloper uygulamasından eşleştirene kadar hiçbir şey yapmaz.
+Bu kadar: anahtar yok, kod yok. SDK kendiliğinden başlar, bir tester Testeloper uygulamasından eşleştirene kadar hiçbir şey yapmaz.
+Yüklemeden önce Play Console'daki **Veri güvenliği** formunu güncelleyin (Testeloper paneli neyin işaretleneceğini gösterir).
 
 ## API
 

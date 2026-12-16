@@ -5,8 +5,7 @@
         android:label="Testeloper Demo"
         android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
-        <!-- The only SDK setup an app needs: the project's key. An empty value means "not set" to the SDK. -->
-        <meta-data android:name="com.yelora.testeloper.SDK_KEY" android:value="${testeloperSdkKey}" />
+        <!-- The SDK needs no setup. Only for development against another API (empty means the live one). -->
         <meta-data android:name="com.yelora.testeloper.API_URL" android:value="${testeloperApiUrl}" />
 
         <activity android:name=".MainActivity" android:exported="true">

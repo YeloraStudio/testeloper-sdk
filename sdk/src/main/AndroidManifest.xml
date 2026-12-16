@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Nothing to configure in the host app except the project's SDK key (from the developer panel):
-    <meta-data android:name="com.yelora.testeloper.SDK_KEY" android:value="tlk_..." />
-  or, in Gradle: manifestPlaceholders["testeloperSdkKey"] = "tlk_..."
+  Nothing to configure: the platform recognises the app by its package name.
   Optional:
     com.yelora.testeloper.AUTO_INIT = false   start it yourself with Testeloper.init(application)
     com.yelora.testeloper.API_URL             another API (development)

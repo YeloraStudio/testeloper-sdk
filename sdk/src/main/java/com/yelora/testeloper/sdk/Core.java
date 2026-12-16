@@ -98,27 +98,22 @@ final class Core {
     }
 
     /**
-     * Tells the platform the SDK is in this build (the project's setup step), once per app version. Runs on every
-     * install, paired or not: the platform's own verification install is what proves it.
+     * Tells the platform the SDK is in this build, once per app version, identified by the app's package name (no key).
+     * Runs on every install, paired or not: the platform's own verification install is what proves it.
      */
     private static void reportPresence() {
-        if (config.sdkKey == null) {
-            Log.w(TAG, "No SDK key: add <meta-data android:name=\"com.yelora.testeloper.SDK_KEY\" android:value=\"tlk_...\"/> to the manifest");
-            return;
-        }
         long version = versionCode();
         SharedPreferences prefs = prefs();
         if (prefs.getLong("presenceVersion", -1) == version && Testeloper.VERSION.equals(prefs.getString("presenceSdk", ""))) return;
         try {
             JSONObject body = new JSONObject()
-                .put("sdkKey", config.sdkKey)
                 .put("packageName", app.getPackageName())
                 .put("sdkVersion", Testeloper.VERSION)
                 .put("appVersionCode", Math.max(1, version));
             Http.Response response = http.post("/api/v1/sdk/reports", body, null, null);
-            // A refusal (wrong key, project not paid or ended) will not get better by repeating it on every start.
+            // A refusal will not get better by repeating it on every start.
             if (response.code < 500) prefs.edit().putLong("presenceVersion", version).putString("presenceSdk", Testeloper.VERSION).apply();
-            if (!response.ok()) Log.w(TAG, "The platform did not accept the SDK key (HTTP " + response.code + ")");
+            if (!response.ok()) Log.w(TAG, "Presence not accepted (HTTP " + response.code + ")");
         } catch (Throwable t) {
             Log.i(TAG, "Presence not reported yet (offline?): " + t);
         }

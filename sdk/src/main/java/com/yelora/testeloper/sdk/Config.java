@@ -5,26 +5,20 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 
-/** What the host app configured, read once on the SDK's thread. Every setting is optional except the SDK key. */
+/** What the host app configured, read once on the SDK's thread. Every setting is optional: the app's package name identifies it. */
 final class Config {
-    static final String DEFAULT_API_URL = "https://testeloper-api.kemalkondakci.com";
+    static final String DEFAULT_API_URL = "https://testeloper-api.kemalkondakci.me";
     private static final String PREFIX = "com.yelora.testeloper.";
 
     final String apiUrl;
-    /** The project's key (tlk_...): tells the platform the SDK is in the test build. Null when missing. */
-    final String sdkKey;
 
-    private Config(String apiUrl, String sdkKey) {
+    private Config(String apiUrl) {
         this.apiUrl = apiUrl;
-        this.sdkKey = sdkKey;
     }
 
     static Config read(Context context) {
-        Bundle meta = metaData(context);
-        String api = text(meta, PREFIX + "API_URL");
-        String key = text(meta, PREFIX + "SDK_KEY");
-        if (key == null) key = resource(context, "testeloper_sdk_key");
-        return new Config(api != null && api.startsWith("http") ? trimSlash(api) : DEFAULT_API_URL, key);
+        String api = text(metaData(context), PREFIX + "API_URL");
+        return new Config(api != null && api.startsWith("http") ? trimSlash(api) : DEFAULT_API_URL);
     }
 
     /** Automatic start is on unless the manifest says {@code false}. */
@@ -49,18 +43,6 @@ final class Config {
         if (value == null) return null;
         String s = value.toString().trim();
         return s.isEmpty() || s.startsWith("${") ? null : s;
-    }
-
-    /** {@code <string name="testeloper_sdk_key">} for build systems where resources are easier to add than manifest entries. */
-    private static String resource(Context context, String name) {
-        try {
-            int id = context.getResources().getIdentifier(name, "string", context.getPackageName());
-            if (id == 0) return null;
-            String s = context.getString(id).trim();
-            return s.isEmpty() ? null : s;
-        } catch (Throwable t) {
-            return null;
-        }
     }
 
     private static String trimSlash(String url) {
