@@ -2,7 +2,11 @@
 // Android build: Java, Kotlin, Flutter, React Native, Unity, .NET MAUI, Cordova. Add it to the closed-test build only.
 plugins {
     id("com.android.library")
+    id("maven-publish")
 }
+
+// JitPack builds a Git tag and passes it as VERSION; the coordinates are com.github.YeloraStudio:testeloper-sdk:<tag>.
+version = System.getenv("VERSION") ?: "0.1.0"
 
 android {
     namespace = "com.yelora.testeloper.sdk"
@@ -11,7 +15,7 @@ android {
         // As low as the host apps go; features that need newer Android switch themselves off below their level.
         minSdk = 21
         consumerProguardFiles("consumer-rules.pro")
-        buildConfigField("String", "SDK_VERSION", "\"0.1.0\"")
+        buildConfigField("String", "SDK_VERSION", "\"${project.version}\"")
     }
     buildFeatures { buildConfig = true }
     compileOptions {
@@ -20,6 +24,24 @@ android {
         targetCompatibility = JavaVersion.VERSION_1_8
     }
     testOptions { unitTests.isReturnDefaultValues = true }
+    publishing { singleVariant("release") { withSourcesJar() } }
+}
+
+afterEvaluate {
+    publishing {
+        publications {
+            create<MavenPublication>("release") {
+                from(components["release"])
+                groupId = "com.github.YeloraStudio"
+                artifactId = "testeloper-sdk"
+                pom {
+                    name.set("Testeloper SDK")
+                    description.set("Measures closed-test usage for the Testeloper platform. No dependencies.")
+                    licenses { license { name.set("Apache-2.0"); url.set("https://www.apache.org/licenses/LICENSE-2.0") } }
+                }
+            }
+        }
+    }
 }
 
 dependencies {

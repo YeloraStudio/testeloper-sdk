@@ -1,7 +1,7 @@
 import java.util.Properties
 
 // A plain app with the SDK, standing in for a developer's app under test. Java like the SDK: nothing else to set up.
-// Local settings (not in git) go in android/local.properties or ~/.gradle/gradle.properties:
+// Local settings (not in git) go in local.properties or ~/.gradle/gradle.properties:
 //   testeloperSdkKey=tlk_...            the project's key from the developer panel
 //   testeloperApiUrl=http://192.168.1.20:5280   an API on your network (default: the live API)
 // Release signing: .local/demo-signing.properties (storeFile, storePassword, keyAlias, keyPassword).
@@ -11,7 +11,7 @@ plugins {
 
 val local = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
 fun setting(name: String): String? = (providers.gradleProperty(name).orNull ?: local.getProperty(name))?.takeIf { it.isNotBlank() }
-val signing: Properties? = rootProject.file("../.local/demo-signing.properties").takeIf { it.exists() }
+val signing: Properties? = rootProject.file(".local/demo-signing.properties").takeIf { it.exists() }
     ?.let { f -> Properties().apply { f.inputStream().use(::load) } }
 
 android {
@@ -31,7 +31,7 @@ android {
     signingConfigs {
         signing?.let { p ->
             create("release") {
-                storeFile = rootProject.file("../" + p.getProperty("storeFile"))
+                storeFile = rootProject.file(p.getProperty("storeFile"))
                 storePassword = p.getProperty("storePassword")
                 keyAlias = p.getProperty("keyAlias")
                 keyPassword = p.getProperty("keyPassword")
