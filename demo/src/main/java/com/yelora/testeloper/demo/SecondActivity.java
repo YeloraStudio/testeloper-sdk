@@ -12,6 +12,12 @@ public class SecondActivity extends Activity {
         TextView text = new TextView(this);
         text.setText("İkinci ekran");
         text.setTextSize(20);
-        setContentView(text);
+        text.setTextColor(0xFF1A237E);
+        int pad = (int) (24 * getResources().getDisplayMetrics().density);
+        text.setPadding(pad, pad, pad, pad);
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.setFitsSystemWindows(true);
+        root.addView(text);
+        setContentView(root);
     }
 }

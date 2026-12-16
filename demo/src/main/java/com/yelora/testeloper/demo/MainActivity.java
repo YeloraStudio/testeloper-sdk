@@ -25,10 +25,12 @@ public class MainActivity extends Activity {
         TextView title = new TextView(this);
         title.setText("Testeloper Demo");
         title.setTextSize(24);
+        title.setTextColor(0xFF1A237E);
         layout.addView(title);
 
         status = new TextView(this);
         status.setPadding(0, pad / 2, 0, pad);
+        status.setTextColor(0xFF424242);
         layout.addView(status);
 
         layout.addView(button("İkinci ekran", new Runnable() {
@@ -49,7 +51,11 @@ public class MainActivity extends Activity {
                 throw new IllegalStateException("Demo çökmesi");
             }
         }));
-        setContentView(layout);
+        // Android 15+ draws apps edge to edge: the frame takes the system bar insets, the layout keeps its own padding.
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.setFitsSystemWindows(true);
+        root.addView(layout);
+        setContentView(root);
     }
 
     @Override
