@@ -1,0 +1,11 @@
+# Build output and machine-local settings
+build/
+.gradle/
+.idea/
+*.iml
+local.properties
+.local/
+*.jks
+*.keystore
+captures/
+.cxx/

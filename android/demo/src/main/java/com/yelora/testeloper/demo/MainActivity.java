@@ -1,0 +1,67 @@
+package com.yelora.testeloper.demo;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import com.yelora.testeloper.sdk.Testeloper;
+
+/** A screen to try the SDK: its state, a second screen, a handled error and a real crash. */
+public class MainActivity extends Activity {
+    private TextView status;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setGravity(Gravity.CENTER_HORIZONTAL);
+        int pad = (int) (24 * getResources().getDisplayMetrics().density);
+        layout.setPadding(pad, pad, pad, pad);
+
+        TextView title = new TextView(this);
+        title.setText("Testeloper Demo");
+        title.setTextSize(24);
+        layout.addView(title);
+
+        status = new TextView(this);
+        status.setPadding(0, pad / 2, 0, pad);
+        layout.addView(status);
+
+        layout.addView(button("İkinci ekran", new Runnable() {
+            @Override
+            public void run() {
+                startActivity(new Intent(MainActivity.this, SecondActivity.class));
+            }
+        }));
+        layout.addView(button("Yakalanan hata bildir", new Runnable() {
+            @Override
+            public void run() {
+                Testeloper.reportError("DemoError", "Kullanıcı demo hatası bildirdi", null);
+            }
+        }));
+        layout.addView(button("Çök", new Runnable() {
+            @Override
+            public void run() {
+                throw new IllegalStateException("Demo çökmesi");
+            }
+        }));
+        setContentView(layout);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        status.setText("SDK " + Testeloper.VERSION + " · " + (Testeloper.isPaired() ? "Testeloper ile eşleşmiş" : "eşleşmemiş"));
+    }
+
+    private Button button(String text, final Runnable action) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setOnClickListener(v -> action.run());
+        return b;
+    }
+}

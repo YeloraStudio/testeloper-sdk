@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Nothing to configure in the host app except the project's SDK key (from the developer panel):
+    <meta-data android:name="com.yelora.testeloper.SDK_KEY" android:value="tlk_..." />
+  or, in Gradle: manifestPlaceholders["testeloperSdkKey"] = "tlk_..."
+  Optional:
+    com.yelora.testeloper.AUTO_INIT = false   start it yourself with Testeloper.init(application)
+    com.yelora.testeloper.API_URL             another API (development)
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application>
+        <!-- Starts the SDK without code in the host app (the way Firebase does), in the main process only. -->
+        <provider
+            android:name="com.yelora.testeloper.sdk.TesteloperInitProvider"
+            android:authorities="${applicationId}.testeloper-init"
+            android:exported="false"
+            android:initOrder="100" />
+
+        <!--
+          Pairing: the Testeloper tester app starts this activity with an explicit intent (this package + this class)
+          and the code as an extra. No URL scheme, so it works for every package name.
+        -->
+        <activity
+            android:name="com.yelora.testeloper.sdk.PairActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <!-- Beacon: lets the tester app see apps with the SDK through <queries>, without QUERY_ALL_PACKAGES. -->
+            <intent-filter>
+                <action android:name="com.yelora.testeloper.BEACON" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

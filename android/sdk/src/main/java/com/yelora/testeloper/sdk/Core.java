@@ -1,0 +1,449 @@
+package com.yelora.testeloper.sdk;
+
+import android.app.Application;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Base64;
+import android.util.Log;
+import java.io.File;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * The SDK's state and work. Registrations happen on the main thread at app start; everything that touches disk or
+ * network runs on the SDK's single background thread. Nothing here may throw into the host app.
+ */
+final class Core {
+    static final String TAG = "Testeloper";
+    /** How often the open session is saved while the app is in front: bounds what a power cut can lose. */
+    private static final long CHECKPOINT_MS = 5_000L;
+    /** A quick hop between activities (or a dialog of another app) stays one session. */
+    private static final long SESSION_GAP_MS = 2_000L;
+    private static final long[] RETRY_DELAYS_MS = {15_000L, 60_000L, 300_000L};
+
+    static final Handler MAIN = new Handler(Looper.getMainLooper());
+    /** Main thread only. */
+    static final SessionTracker TRACKER = new SessionTracker(SESSION_GAP_MS);
+
+    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(new ThreadFactory() {
+        @Override
+        public Thread newThread(Runnable r) {
+            Thread t = new Thread(r, "testeloper");
+            t.setDaemon(true);
+            return t;
+        }
+    });
+
+    private static Application app;
+    private static Config config;
+    private static Http http;
+    private static EventQueue queue;
+    private static OpenSessionStore openSession;
+    private static boolean started;
+    private static volatile boolean paired;
+    private static volatile boolean loaded;
+    private static volatile boolean sentOnce;
+    private static volatile int retryAttempt;
+
+    private Core() {
+    }
+
+    // ---- Start ----
+
+    /** Main thread, during app start: only registrations. The rest is loaded on the worker. */
+    static synchronized void start(Application application) {
+        if (started || application == null) return;
+        try {
+            if (!Processes.isMain(application)) return;
+            started = true;
+            app = application;
+            Crashes.install();
+            application.registerActivityLifecycleCallbacks(Lifecycle.INSTANCE);
+            run(new Runnable() {
+                @Override
+                public void run() {
+                    load();
+                }
+            });
+        } catch (Throwable t) {
+            Log.w(TAG, "Not started: " + t);
+        }
+    }
+
+    static boolean isPaired() {
+        return paired;
+    }
+
+    private static void load() {
+        config = Config.read(app);
+        http = new Http(config.apiUrl);
+        SharedPreferences prefs = prefs();
+        if (prefs.getString("installId", null) == null) prefs.edit().putString("installId", UUID.randomUUID().toString()).apply();
+        loaded = true;
+        reportPresence();
+        if (prefs.getString("token", null) != null) {
+            recoverPreviousProcess();
+            becamePaired();
+        }
+    }
+
+    /**
+     * Tells the platform the SDK is in this build (the project's setup step), once per app version. Runs on every
+     * install, paired or not: the platform's own verification install is what proves it.
+     */
+    private static void reportPresence() {
+        if (config.sdkKey == null) {
+            Log.w(TAG, "No SDK key: add <meta-data android:name=\"com.yelora.testeloper.SDK_KEY\" android:value=\"tlk_...\"/> to the manifest");
+            return;
+        }
+        long version = versionCode();
+        SharedPreferences prefs = prefs();
+        if (prefs.getLong("presenceVersion", -1) == version && Testeloper.VERSION.equals(prefs.getString("presenceSdk", ""))) return;
+        try {
+            JSONObject body = new JSONObject()
+                .put("sdkKey", config.sdkKey)
+                .put("packageName", app.getPackageName())
+                .put("sdkVersion", Testeloper.VERSION)
+                .put("appVersionCode", Math.max(1, version));
+            Http.Response response = http.post("/api/v1/sdk/reports", body, null, null);
+            // A refusal (wrong key, project not paid or ended) will not get better by repeating it on every start.
+            if (response.code < 500) prefs.edit().putLong("presenceVersion", version).putString("presenceSdk", Testeloper.VERSION).apply();
+            if (!response.ok()) Log.w(TAG, "The platform did not accept the SDK key (HTTP " + response.code + ")");
+        } catch (Throwable t) {
+            Log.i(TAG, "Presence not reported yet (offline?): " + t);
+        }
+    }
+
+    /** Once per process: the last process may have died without closing its session, and Android may say why. */
+    private static void recoverPreviousProcess() {
+        try {
+            SessionTracker.Session open = openSession().take();
+            if (open != null) queue().addSession(open);
+            SharedPreferences prefs = prefs();
+            long since = Math.max(prefs.getLong("exitsSeen", 0), prefs.getLong("pairedAt", 0));
+            List<Exits.Exit> exits = Exits.since(app, since);
+            for (Exits.Exit exit : exits) queue().addExit(exit.at, exit.reason, exit.description);
+            if (!exits.isEmpty()) prefs.edit().putLong("exitsSeen", exits.get(exits.size() - 1).at).apply();
+        } catch (Throwable t) {
+            Log.w(TAG, "Ignored: " + t);
+        }
+    }
+
+    private static void becamePaired() {
+        paired = true;
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                Lifecycle.INSTANCE.onPaired();
+            }
+        });
+        flush();
+    }
+
+    // ---- Pairing ----
+
+    interface PairCallback {
+        void done(boolean paired);
+    }
+
+    /** Pairs this install with the tester whose code the tester app handed over. Calls back on the main thread. */
+    static void pair(final String code, final PairCallback callback) {
+        run(new Runnable() {
+            @Override
+            public void run() {
+                boolean ok = false;
+                try {
+                    ok = tryPair(code);
+                } catch (Throwable t) {
+                    Log.w(TAG, "Pairing failed: " + t);
+                }
+                if (ok) becamePaired();
+                final boolean result = ok;
+                MAIN.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        callback.done(result);
+                    }
+                });
+            }
+        });
+    }
+
+    private static boolean tryPair(String code) throws Exception {
+        for (int i = 0; i < 500 && !loaded; i++) Thread.sleep(10);
+        if (!loaded) return false;
+        // 1. A one-time challenge; 2. a Keystore key attested with it; 3. the chain goes with the code.
+        Http.Response challenge = http.post("/api/v1/sdk/pair/challenge", new JSONObject().put("packageName", app.getPackageName()), null, null);
+        String value = challenge.ok() && challenge.body != null ? challenge.body.optString("challenge", "") : "";
+        List<String> chain = value.isEmpty() ? null : InstallKey.create(Base64.decode(value, Base64.NO_WRAP));
+        JSONObject request = new JSONObject()
+            .put("code", code)
+            .put("packageName", app.getPackageName())
+            .put("installId", prefs().getString("installId", ""))
+            .put("sdkVersion", Testeloper.VERSION);
+        if (chain != null) request.put("attestation", new JSONArray(chain));
+        Http.Response response = http.post("/api/v1/sdk/pair", request, null, null);
+        String token = response.ok() && response.body != null ? response.body.optString("token", "") : "";
+        if (token.isEmpty()) {
+            InstallKey.delete();
+            Log.w(TAG, "Pairing refused: HTTP " + response.code + (response.body != null ? " " + response.body.optString("code") : ""));
+            return false;
+        }
+        boolean signed = chain != null && !"none".equals(response.body.optString("attestation", "none"));
+        if (!signed) InstallKey.delete();
+        // Exits before pairing belong to nobody's test: count from now. Committed before reporting anything.
+        prefs().edit()
+            .putString("token", token)
+            .putLong("pairedAt", System.currentTimeMillis())
+            .putBoolean("signed", signed)
+            .putLong("sequence", 0)
+            .commit();
+        Log.i(TAG, "Paired with the test platform (" + (signed ? "signed" : "unsigned") + ")");
+        return true;
+    }
+
+    /** The platform retired this install (paired again elsewhere): stop sending. */
+    private static void revoked() {
+        prefs().edit().remove("token").remove("signed").apply();
+        InstallKey.delete();
+        paired = false;
+    }
+
+    // ---- Sessions, crashes, errors ----
+
+    /** Main thread: saves the open session so a sudden death loses at most CHECKPOINT_MS. */
+    static void checkpoint() {
+        if (!paired) return;
+        final SessionTracker.Session snapshot = TRACKER.snapshot(SystemClock.elapsedRealtime());
+        if (snapshot == null) return;
+        run(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    openSession().save(snapshot);
+                } catch (Throwable t) {
+                    Log.w(TAG, "Ignored: " + t);
+                }
+            }
+        });
+    }
+
+    private static final Runnable CHECKPOINT_LOOP = new Runnable() {
+        @Override
+        public void run() {
+            if (!paired || !TRACKER.inForeground()) return;
+            checkpoint();
+            MAIN.postDelayed(this, CHECKPOINT_MS);
+        }
+    };
+
+    /** Main thread. Saves right away (a session that just began is already worth keeping), then every few seconds. */
+    static void startCheckpoints() {
+        MAIN.removeCallbacks(CHECKPOINT_LOOP);
+        checkpoint();
+        MAIN.postDelayed(CHECKPOINT_LOOP, CHECKPOINT_MS);
+    }
+
+    /** Main thread, with a finished session. Queued first, then the checkpoint dropped: a death in between only means a resend. */
+    static void sessionFinished(final SessionTracker.Session session) {
+        if (!paired || session == null) return;
+        run(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    queue().addSession(session);
+                    openSession().clear();
+                } catch (Throwable t) {
+                    Log.w(TAG, "Ignored: " + t);
+                }
+                flush();
+            }
+        });
+    }
+
+    /** On the crashing thread: the process is about to die, so write synchronously. Unpaired installs record nothing. */
+    static void recordCrash(Throwable error) {
+        try {
+            if (!paired && (app == null || prefs().getString("token", null) == null)) return;
+            queue().addCrash(System.currentTimeMillis(), error.getClass().getName(), String.valueOf(error.getMessage()), Log.getStackTraceString(error));
+            SessionTracker.Session snapshot = TRACKER.snapshot(SystemClock.elapsedRealtime());
+            if (snapshot != null) openSession().save(snapshot);
+        } catch (Throwable ignored) {
+            // Never stand between the app and its own crash handling.
+        }
+    }
+
+    static void reportError(final String type, final String message, final String stack) {
+        if (!paired) return;
+        final long at = System.currentTimeMillis();
+        run(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    queue().addCrash(at, type, message, stack);
+                } catch (Throwable t) {
+                    Log.w(TAG, "Ignored: " + t);
+                }
+                flush();
+            }
+        });
+    }
+
+    // ---- Upload ----
+
+    static void flushLater() {
+        if (paired) run(new Runnable() {
+            @Override
+            public void run() {
+                flush();
+            }
+        });
+    }
+
+    /** Worker thread only. On failure, retries a few times while the process lives; the queue is on disk anyway. */
+    private static void flush() {
+        boolean ok;
+        try {
+            ok = upload();
+        } catch (Throwable t) {
+            Log.i(TAG, "Upload failed (offline?): " + t);
+            ok = false;
+        }
+        if (ok) {
+            retryAttempt = 0;
+            return;
+        }
+        int attempt = retryAttempt;
+        if (paired && attempt < RETRY_DELAYS_MS.length) {
+            retryAttempt = attempt + 1;
+            MAIN.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    flushLater();
+                }
+            }, RETRY_DELAYS_MS[attempt]);
+        }
+    }
+
+    /** True when everything queued was delivered (or deliberately dropped). */
+    private static boolean upload() throws Exception {
+        String token = prefs().getString("token", null);
+        if (token == null || http == null) return true;
+        JSONObject q = queue().peek();
+        // The first upload of each process carries the install time even with nothing queued.
+        if (EventQueue.isEmpty(q) && sentOnce) return true;
+        JSONArray sessions = q.getJSONArray(EventQueue.SESSIONS);
+        JSONArray crashes = q.getJSONArray(EventQueue.CRASHES);
+        JSONArray exits = q.getJSONArray(EventQueue.EXITS);
+        Long installed = firstInstallAt();
+        JSONObject body = new JSONObject()
+            .put("firstInstallAt", installed == null ? JSONObject.NULL : Iso.format(installed))
+            .put("versionCode", versionCode())
+            .put("sdkVersion", Testeloper.VERSION)
+            .put("sessions", sessions)
+            .put("crashes", crashes)
+            .put("exits", exits);
+        Http.Response response = http.post("/api/v1/sdk/events", body, token, SIGNER);
+        if (response.code == 401) {
+            revoked();
+            return true;
+        }
+        if (!response.ok()) {
+            Log.w(TAG, "Upload refused: HTTP " + response.code);
+            // A report the server refuses as malformed will not get better; anything else is retried later.
+            if (response.code == 400) queue().acknowledge(sessions.length(), crashes.length(), exits.length());
+            return response.code == 400;
+        }
+        queue().acknowledge(sessions.length(), crashes.length(), exits.length());
+        sentOnce = true;
+        return true;
+    }
+
+    /**
+     * Signs uploads of an attested install. The sequence number is stored before the request leaves, so a retry after
+     * a crash or timeout never reuses a number the server may already have seen.
+     */
+    private static final Http.Signer SIGNER = new Http.Signer() {
+        @Override
+        public String[] sign(String method, String path, byte[] body) {
+            SharedPreferences prefs = prefs();
+            if (!prefs.getBoolean("signed", false)) return null;
+            long sequence = prefs.getLong("sequence", 0) + 1;
+            prefs.edit().putLong("sequence", sequence).commit();
+            byte[] message = RequestSigning.message(sequence, method, path, body, new RequestSigning.Base64Encoder() {
+                @Override
+                public String encode(byte[] bytes) {
+                    return Base64.encodeToString(bytes, Base64.NO_WRAP);
+                }
+            });
+            String signature = InstallKey.sign(message);
+            return signature == null ? null : new String[] {String.valueOf(sequence), signature};
+        }
+    };
+
+    // ---- Helpers ----
+
+    static SharedPreferences prefs() {
+        return app.getSharedPreferences("com.yelora.testeloper.sdk", Context.MODE_PRIVATE);
+    }
+
+    private static synchronized EventQueue queue() {
+        if (queue == null) queue = new EventQueue(new File(dir(), "queue.json"), 200, 20, 20);
+        return queue;
+    }
+
+    private static synchronized OpenSessionStore openSession() {
+        if (openSession == null) openSession = new OpenSessionStore(new File(dir(), "open.json"));
+        return openSession;
+    }
+
+    private static File dir() {
+        return new File(app.getFilesDir(), "testeloper");
+    }
+
+    private static Long firstInstallAt() {
+        try {
+            return app.getPackageManager().getPackageInfo(app.getPackageName(), 0).firstInstallTime;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static long versionCode() {
+        try {
+            PackageInfo info = app.getPackageManager().getPackageInfo(app.getPackageName(), 0);
+            return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    /** Runs on the SDK's thread; anything thrown is logged, never passed on. */
+    private static void run(final Runnable work) {
+        try {
+            WORKER.execute(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        work.run();
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Ignored: " + t);
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            Log.w(TAG, "Ignored: " + t);
+        }
+    }
+}
