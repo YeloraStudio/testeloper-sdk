@@ -1,4 +1,4 @@
-# Testeloper Demo – Privacy / Gizlilik
+# Testeloper Demo: Privacy / Gizlilik
 
 **English.** Testeloper Demo is a sample app for testing the Testeloper SDK. It has no accounts and asks for no
 personal information. If you take part in a Testeloper closed test and pair the app from the Testeloper tester app,
