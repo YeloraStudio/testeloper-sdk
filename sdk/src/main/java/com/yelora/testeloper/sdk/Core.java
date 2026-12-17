@@ -1,5 +1,6 @@
 package com.yelora.testeloper.sdk;
 
+import android.app.ActivityManager;
 import android.app.Application;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -54,6 +55,8 @@ final class Core {
     private static volatile boolean loaded;
     private static volatile boolean sentOnce;
     private static volatile int retryAttempt;
+    /** SystemClock.elapsedRealtime when the SDK started in this process; errors report the time since. */
+    private static volatile long startElapsed;
 
     private Core() {
     }
@@ -66,6 +69,7 @@ final class Core {
         try {
             if (!Processes.isMain(application)) return;
             started = true;
+            startElapsed = SystemClock.elapsedRealtime();
             app = application;
             Crashes.install();
             application.registerActivityLifecycleCallbacks(Lifecycle.INSTANCE);
@@ -294,7 +298,8 @@ final class Core {
     static void recordCrash(Throwable error) {
         try {
             if (!paired && (app == null || prefs().getString("token", null) == null)) return;
-            queue().addCrash(System.currentTimeMillis(), error.getClass().getName(), String.valueOf(error.getMessage()), Log.getStackTraceString(error), true);
+            Crashes.State state = state();
+            queue().addCrash(System.currentTimeMillis(), error.getClass().getName(), String.valueOf(error.getMessage()), Log.getStackTraceString(error), true, state);
             SessionTracker.Session snapshot = TRACKER.snapshot(SystemClock.elapsedRealtime());
             if (snapshot != null) openSession().save(snapshot);
         } catch (Throwable ignored) {
@@ -302,14 +307,39 @@ final class Core {
         }
     }
 
+    /**
+     * How the app stands right now, read on the calling thread (the crashing one too): one quick system call for memory,
+     * the rest from memory. Each part that cannot be read is left out; this never throws.
+     */
+    private static Crashes.State state() {
+        Crashes.State state = new Crashes.State();
+        try {
+            state.sinceStart(startElapsed, SystemClock.elapsedRealtime());
+            // Kept by the main thread; read here without a lock, good enough for a hint.
+            state.foreground = TRACKER.inForeground();
+        } catch (Throwable ignored) {
+        }
+        try {
+            ActivityManager manager = app == null ? null : (ActivityManager) app.getSystemService(Context.ACTIVITY_SERVICE);
+            if (manager != null) {
+                ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+                manager.getMemoryInfo(info);
+                state.memory(info.lowMemory, info.availMem);
+            }
+        } catch (Throwable ignored) {
+        }
+        return state;
+    }
+
     static void reportError(final String type, final String message, final String stack, final boolean fatal) {
         if (!paired) return;
         final long at = System.currentTimeMillis();
+        final Crashes.State state = state();
         run(new Runnable() {
             @Override
             public void run() {
                 try {
-                    queue().addCrash(at, type, message, stack, fatal);
+                    queue().addCrash(at, type, message, stack, fatal, state);
                 } catch (Throwable t) {
                     Log.w(TAG, "Ignored: " + t);
                 }

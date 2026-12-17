@@ -70,6 +70,73 @@ public class EventQueueTest {
     }
 
     @Test
+    public void an_error_carries_how_the_app_stood_at_that_moment() throws Exception {
+        Crashes.State state = new Crashes.State();
+        state.memory(true, 300L * 1024 * 1024 + 5);
+        state.foreground = true;
+        state.sinceStart(10_000, 52_500);
+        EventQueue queue = new EventQueue(file(), 200, 20, 20);
+        queue.addCrash(1_000, "java.lang.OutOfMemoryError", "oom", "at a.b()", true, state);
+
+        JSONObject crash = queue.peek().getJSONArray("crashes").getJSONObject(0);
+        assertEquals(Boolean.TRUE, crash.get("lowMemory"));
+        assertEquals(300, crash.getLong("availableMemoryMb"));
+        assertEquals(Boolean.TRUE, crash.get("foreground"));
+        assertEquals(42_500, crash.getLong("msSinceStart"));
+    }
+
+    @Test
+    public void what_could_not_be_read_is_left_out() throws Exception {
+        Crashes.State state = new Crashes.State();
+        state.foreground = false;
+        state.sinceStart(0, 52_500); // the SDK never started in this process
+        EventQueue queue = new EventQueue(file(), 200, 20, 20);
+        queue.addCrash(1_000, "E", "handled", null, false, state);
+        queue.addCrash(2_000, "E", "no state", null, false, null);
+        queue.addCrash(3_000, "E", "older call", null, false);
+
+        JSONObject partial = queue.peek().getJSONArray("crashes").getJSONObject(0);
+        assertEquals(Boolean.FALSE, partial.get("foreground"));
+        assertFalse(partial.has("lowMemory"));
+        assertFalse(partial.has("availableMemoryMb"));
+        assertFalse(partial.has("msSinceStart"));
+        for (int i = 1; i < 3; i++) {
+            JSONObject bare = queue.peek().getJSONArray("crashes").getJSONObject(i);
+            assertEquals(5, bare.length()); // at, exceptionType, message, stackTrace, fatal
+            assertFalse(bare.has("foreground"));
+        }
+    }
+
+    @Test
+    public void crashes_queued_by_an_older_sdk_are_still_sent() throws Exception {
+        File file = file();
+        Files.write(file.toPath(), ("{\"sessions\":[],\"exits\":[],\"crashes\":[{\"at\":\"1970-01-01T00:00:01.000Z\","
+            + "\"exceptionType\":\"E\",\"message\":\"old\",\"stackTrace\":\"\",\"fatal\":true}]}").getBytes("UTF-8"));
+        EventQueue queue = new EventQueue(file, 200, 20, 20);
+        Crashes.State state = new Crashes.State();
+        state.foreground = true;
+        queue.addCrash(2_000, "E", "new", null, true, state);
+
+        JSONObject q = queue.peek();
+        assertEquals(2, q.getJSONArray("crashes").length());
+        assertEquals("old", q.getJSONArray("crashes").getJSONObject(0).getString("message"));
+        assertFalse(q.getJSONArray("crashes").getJSONObject(0).has("foreground"));
+        assertTrue(q.getJSONArray("crashes").getJSONObject(1).getBoolean("foreground"));
+    }
+
+    @Test
+    public void the_time_since_start_needs_a_start_and_a_clock_that_moved_forward() {
+        Crashes.State state = new Crashes.State();
+        state.sinceStart(5_000, 5_000);
+        assertEquals(Long.valueOf(0), state.msSinceStart);
+        state.sinceStart(5_000, 4_000);
+        assertEquals(null, state.msSinceStart);
+        state.memory(false, -1);
+        assertEquals(Boolean.FALSE, state.lowMemory);
+        assertEquals(null, state.availableMemoryMb);
+    }
+
+    @Test
     public void a_damaged_file_starts_over_instead_of_breaking_the_sdk() throws Exception {
         File file = file();
         Files.write(file.toPath(), "{not json".getBytes("UTF-8"));

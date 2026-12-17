@@ -51,4 +51,11 @@ işleyicisinden `fatal = true` ile çağırın, yakaladığınız hatalar için 
 Geliştirici raporunda ve üretim erişimi formu taslaklarında yalnız `fatal = true` olanlar "çökme" sayılır; ötekiler ayrıca
 "hata bildirimi" olarak görünür.
 
+Her çökme ve hata bildirimi, olduğu anın durumunu da taşır (okunamayan alan gönderilmez):
+
+- `lowMemory`: sistem belleği azaldı mı (`ActivityManager.MemoryInfo.lowMemory`)
+- `availableMemoryMb`: cihazda kullanılabilir bellek, MB
+- `foreground`: uygulama o an ön planda mıydı
+- `msSinceStart`: SDK bu süreçte başlayalı geçen milisaniye (telefon saatinden etkilenmez)
+
 License: Apache-2.0

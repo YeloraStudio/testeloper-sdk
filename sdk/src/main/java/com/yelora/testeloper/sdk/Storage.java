@@ -47,13 +47,20 @@ final class EventQueue {
      *              counts only fatal ones as crashes.
      */
     synchronized void addCrash(long at, String type, String message, String stack, boolean fatal) throws IOException, JSONException {
+        addCrash(at, type, message, stack, fatal, null);
+    }
+
+    /** @param state how the app stood at that moment; may be null, and its unread parts are left out. */
+    synchronized void addCrash(long at, String type, String message, String stack, boolean fatal, Crashes.State state) throws IOException, JSONException {
         JSONObject q = read();
-        append(q.getJSONArray(CRASHES), new JSONObject()
+        JSONObject crash = new JSONObject()
             .put("at", Iso.format(at))
             .put("exceptionType", Text.limit(type, 200, "unknown"))
             .put("message", Text.limit(message, 1000, ""))
             .put("stackTrace", Text.limit(stack, 16000, ""))
-            .put("fatal", fatal), maxCrashes);
+            .put("fatal", fatal);
+        if (state != null) state.writeTo(crash);
+        append(q.getJSONArray(CRASHES), crash, maxCrashes);
         Disk.writeAtomic(file, q.toString());
     }
 
