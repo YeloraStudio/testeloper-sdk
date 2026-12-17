@@ -1,6 +1,7 @@
 package com.yelora.testeloper.sdk;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
@@ -19,7 +20,7 @@ public class EventQueueTest {
         File file = file();
         EventQueue queue = new EventQueue(file, 200, 20, 20);
         queue.addSession(new SessionTracker.Session(1_000, 61_000, 60_000, 2));
-        queue.addCrash(2_000, "java.lang.IllegalStateException", "boom", "at x.y()");
+        queue.addCrash(2_000, "java.lang.IllegalStateException", "boom", "at x.y()", true);
         queue.addExit(3_000, "anr", "Input dispatching timed out");
 
         JSONObject q = new EventQueue(file, 200, 20, 20).peek();
@@ -45,11 +46,27 @@ public class EventQueueTest {
 
         StringBuilder huge = new StringBuilder();
         for (int i = 0; i < 20_000; i++) huge.append('x');
-        queue.addCrash(1, null, huge.toString(), huge.toString());
+        queue.addCrash(1, null, huge.toString(), huge.toString(), false);
         JSONObject crash = queue.peek().getJSONArray("crashes").getJSONObject(0);
         assertEquals("unknown", crash.getString("exceptionType"));
         assertEquals(1_000, crash.getString("message").length());
         assertEquals(16_000, crash.getString("stackTrace").length());
+    }
+
+    @Test
+    public void every_error_says_whether_the_app_died_of_it() throws Exception {
+        EventQueue queue = new EventQueue(file(), 200, 20, 20);
+        queue.addCrash(1_000, "java.lang.IllegalStateException", "uncaught", "at a.b()", true);
+        queue.addCrash(2_000, "FormatException", "handled", "at c.d()", false);
+
+        JSONObject crash = queue.peek().getJSONArray("crashes").getJSONObject(0);
+        JSONObject handled = queue.peek().getJSONArray("crashes").getJSONObject(1);
+        // Sent as a JSON boolean, never left out: a missing flag means a crash to the server (older SDKs).
+        assertEquals(Boolean.TRUE, crash.get("fatal"));
+        assertEquals(Boolean.FALSE, handled.get("fatal"));
+        assertFalse(handled.getBoolean("fatal"));
+        assertEquals("1970-01-01T00:00:02.000Z", handled.getString("at"));
+        assertEquals("FormatException", handled.getString("exceptionType"));
     }
 
     @Test

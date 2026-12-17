@@ -29,14 +29,31 @@ public final class Testeloper {
     }
 
     /**
-     * Reports an error your app handled, or one from Dart, JavaScript or C# that never reaches Java's crash handler
-     * (Flutter, React Native and Unity wrappers call this). Does nothing unless this install is paired.
+     * Reports an error your app handled: it is shown to the developer as an error, not counted as a crash. Same as
+     * {@link #reportError(String, String, String, boolean) reportError(type, message, stackTrace, false)}. Does nothing
+     * unless this install is paired.
      *
      * @param type       e.g. the exception class
      * @param message    short description
      * @param stackTrace may be null
      */
     public static void reportError(String type, String message, String stackTrace) {
-        Core.reportError(type, message, stackTrace);
+        reportError(type, message, stackTrace, false);
+    }
+
+    /**
+     * Reports an error, saying whether the app died of it. Uncaught Java exceptions are recorded by the SDK itself; call
+     * this with {@code fatal = true} from the uncaught error handler of a runtime Java never sees (Flutter's
+     * {@code FlutterError.onError} and {@code PlatformDispatcher.onError}, React Native's global JS handler, Unity's
+     * unhandled exception log), and with {@code false} for errors the app caught. Only fatal errors count as crashes in
+     * the developer's report. Does nothing unless this install is paired.
+     *
+     * @param type       e.g. the exception class
+     * @param message    short description
+     * @param stackTrace may be null
+     * @param fatal      true for a crash, false for a handled error
+     */
+    public static void reportError(String type, String message, String stackTrace, boolean fatal) {
+        Core.reportError(type, message, stackTrace, fatal);
     }
 }

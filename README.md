@@ -37,7 +37,18 @@ Yüklemeden önce Play Console'daki **Veri güvenliği** formunu güncelleyin (T
 
 ```java
 Testeloper.isPaired();
-Testeloper.reportError(type, message, stackTrace); // handled errors, or from Dart / JS / C#
+Testeloper.reportError(type, message, stackTrace);        // an error the app handled: not a crash
+Testeloper.reportError(type, message, stackTrace, fatal); // fatal = true: the app died of it (counted as a crash)
 ```
+
+Yakalanmamış Java istisnalarını SDK kendisi kaydeder (çökme). Java'nın görmediği çalışma zamanlarında yakalanmamış hata
+işleyicisinden `fatal = true` ile çağırın, yakaladığınız hatalar için `false` (ya da 3 parametreli hali):
+
+- **Flutter:** `FlutterError.onError` ve `PlatformDispatcher.instance.onError` içinden `fatal = true`.
+- **React Native:** `ErrorUtils.setGlobalHandler` içinden `isFatal` değeriyle (ölümcülse `true`).
+- **Unity:** `Application.logMessageReceived` içinde `LogType.Exception` (yakalanmamış) için `true`.
+
+Geliştirici raporunda ve üretim erişimi formu taslaklarında yalnız `fatal = true` olanlar "çökme" sayılır; ötekiler ayrıca
+"hata bildirimi" olarak görünür.
 
 License: Apache-2.0

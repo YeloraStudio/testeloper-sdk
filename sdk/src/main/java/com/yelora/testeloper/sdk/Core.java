@@ -294,7 +294,7 @@ final class Core {
     static void recordCrash(Throwable error) {
         try {
             if (!paired && (app == null || prefs().getString("token", null) == null)) return;
-            queue().addCrash(System.currentTimeMillis(), error.getClass().getName(), String.valueOf(error.getMessage()), Log.getStackTraceString(error));
+            queue().addCrash(System.currentTimeMillis(), error.getClass().getName(), String.valueOf(error.getMessage()), Log.getStackTraceString(error), true);
             SessionTracker.Session snapshot = TRACKER.snapshot(SystemClock.elapsedRealtime());
             if (snapshot != null) openSession().save(snapshot);
         } catch (Throwable ignored) {
@@ -302,14 +302,14 @@ final class Core {
         }
     }
 
-    static void reportError(final String type, final String message, final String stack) {
+    static void reportError(final String type, final String message, final String stack, final boolean fatal) {
         if (!paired) return;
         final long at = System.currentTimeMillis();
         run(new Runnable() {
             @Override
             public void run() {
                 try {
-                    queue().addCrash(at, type, message, stack);
+                    queue().addCrash(at, type, message, stack, fatal);
                 } catch (Throwable t) {
                     Log.w(TAG, "Ignored: " + t);
                 }

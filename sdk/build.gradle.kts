@@ -6,7 +6,7 @@ plugins {
 }
 
 // JitPack builds a Git tag and passes it as VERSION; the coordinates are com.github.YeloraStudio:testeloper-sdk:<tag>.
-version = System.getenv("VERSION") ?: "0.3.0"
+version = System.getenv("VERSION") ?: "0.4.0"
 
 android {
     namespace = "com.yelora.testeloper.sdk"
