@@ -12,10 +12,12 @@ Add it before you register your app on Testeloper, and remove it before you go t
 dependencyResolutionManagement { repositories { maven("https://jitpack.io") } }
 
 // app/build.gradle.kts
-dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.3.0") }
+dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.4.0") }
 ```
 
-That's all: no key, no code. The SDK starts by itself and stays idle until a tester pairs it from the Testeloper app.
+That's all: no key, no code. The SDK starts by itself. Until a tester pairs it from the Testeloper app it records nothing about
+use; it only tells Testeloper, once per app version, that the build opens, or, if the app crashes before its first screen, what
+the crash was (exception type, message, stack trace). Such a build can never be paired, so nobody would hear about it otherwise.
 Update Play Console's **Data safety** form before uploading (the Testeloper panel lists what to tick).
 
 ## Türkçe
@@ -27,10 +29,12 @@ Uygulamanızı Testeloper'a kaydetmeden önce ekleyin, üretime çıkmadan önce
 dependencyResolutionManagement { repositories { maven("https://jitpack.io") } }
 
 // app/build.gradle.kts
-dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.3.0") }
+dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.4.0") }
 ```
 
-Bu kadar: anahtar yok, kod yok. SDK kendiliğinden başlar, bir tester Testeloper uygulamasından eşleştirene kadar hiçbir şey yapmaz.
+Bu kadar: anahtar yok, kod yok. SDK kendiliğinden başlar. Bir tester Testeloper uygulamasından eşleştirene kadar kullanım kaydetmez;
+yalnız uygulama sürümü başına bir kez uygulamanın açıldığını, ilk ekrandan önce çökerse de çökmeyi (istisna türü, mesajı, yığın izi)
+bildirir. Böyle bir sürüm hiç eşleşemez, bu yüzden başka türlü kimsenin haberi olmazdı.
 Yüklemeden önce Play Console'daki **Veri güvenliği** formunu güncelleyin (Testeloper paneli neyin işaretleneceğini gösterir).
 
 ## API

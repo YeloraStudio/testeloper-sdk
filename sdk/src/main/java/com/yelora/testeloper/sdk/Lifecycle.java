@@ -14,6 +14,9 @@ final class Lifecycle implements Application.ActivityLifecycleCallbacks {
     /** Close a session this long after the last activity stopped, so a quick hop stays one session. */
     private static final long CLOSE_AFTER_MS = 3_000L;
 
+    /** Main thread only. */
+    private boolean firstScreenSeen;
+
     private Lifecycle() {
     }
 
@@ -60,8 +63,17 @@ final class Lifecycle implements Application.ActivityLifecycleCallbacks {
     public void onActivityCreated(Activity activity, Bundle savedInstanceState) {
     }
 
+    /** The first screen of this process: if the app is still alive a moment later, it opened. */
     @Override
     public void onActivityResumed(Activity activity) {
+        if (firstScreenSeen || activity instanceof PairActivity) return;
+        firstScreenSeen = true;
+        Core.MAIN.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                Core.appOpened();
+            }
+        }, StartCrash.OPENED_AFTER_MS);
     }
 
     @Override

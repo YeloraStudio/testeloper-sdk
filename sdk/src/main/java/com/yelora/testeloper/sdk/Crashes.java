@@ -4,7 +4,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Records uncaught exceptions of paired installs, then hands them on to whatever handler was there before (the
+ * Records uncaught exceptions of paired installs (and, on any install, a crash before the first screen), then hands them on to whatever handler was there before (the
  * system's, Crashlytics, Sentry...). Never swallows a crash and never changes how the app dies.
  */
 final class Crashes {

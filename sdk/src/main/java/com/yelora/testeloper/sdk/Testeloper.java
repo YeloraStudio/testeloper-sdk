@@ -5,8 +5,9 @@ import android.app.Application;
 /**
  * The Testeloper SDK. It starts by itself when the app starts; most apps never call anything here.
  *
- * <p>On an install that is not paired with a tester (every normal user) it only keeps a few counters in memory: no
- * disk, no network, no sensors. Everything else runs on its own background thread, and it never throws into the app.
+ * <p>On an install that is not paired with a tester it records nothing about use. It only tells the platform, once per
+ * app version, that this build opens; or, if the app crashes before its first screen, what the crash was (such a build
+ * can never be paired). Everything runs on its own background thread, and it never throws into the app.
  */
 public final class Testeloper {
     /** Sent with every report so the platform knows which SDK build produced the data. */

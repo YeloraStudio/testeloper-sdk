@@ -14,9 +14,11 @@ import android.util.Log;
 import java.io.File;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -55,6 +57,8 @@ final class Core {
     private static volatile boolean loaded;
     private static volatile boolean sentOnce;
     private static volatile int retryAttempt;
+    /** A screen of the app stayed up in this process: a crash from here on is not a crash at start. */
+    private static volatile boolean opened;
     /** SystemClock.elapsedRealtime when the SDK started in this process; errors report the time since. */
     private static volatile long startElapsed;
 
@@ -94,15 +98,28 @@ final class Core {
         SharedPreferences prefs = prefs();
         if (prefs.getString("installId", null) == null) prefs.edit().putString("installId", UUID.randomUUID().toString()).apply();
         loaded = true;
-        reportPresence();
+        // Left by a process that died before its report got out.
+        sendStartCrash();
         if (prefs.getString("token", null) != null) {
             recoverPreviousProcess();
             becamePaired();
         }
     }
 
+    /** Main thread, once per process: the app's first screen has stayed up. Only now does the build prove itself. */
+    static void appOpened() {
+        if (opened) return;
+        opened = true;
+        run(new Runnable() {
+            @Override
+            public void run() {
+                if (loaded) reportPresence();
+            }
+        });
+    }
+
     /**
-     * Tells the platform the SDK is in this build, identified by the app's package name (no key to configure), with proof:
+     * Tells the platform the SDK is in this build and that the build opens, identified by the app's package name (no key to configure), with proof:
      * a key attested by Android names the package and the certificates that signed the app, so only the Play-signed build
      * counts. Runs on every install, paired or not: the platform's own verification install is what proves it. Sent once
      * per app version; a refused proof is tried again on a later start, at most every few hours (the developer may fix the
@@ -145,6 +162,81 @@ final class Core {
         if (response.body == null) return "HTTP " + response.code;
         String detail = response.body.optString("detail", response.body.optString("title", ""));
         return "HTTP " + response.code + " " + response.body.optString("code", "") + (detail.isEmpty() ? "" : ": " + detail);
+    }
+
+    // ---- Crash at start ----
+
+    /**
+     * On the crashing thread, before the app's first screen. Saved first; then, once per app version, the process waits a
+     * few seconds for the report to leave: an app that dies this early may never live long enough on a later start.
+     */
+    private static void recordStartCrash(Throwable error) throws Exception {
+        if (app == null) return;
+        long version = versionCode();
+        if (!startCrashDue(version)) return;
+        Disk.writeAtomic(startCrashFile(), StartCrash.record(version, error, Log.getStackTraceString(error)).toString());
+        final CountDownLatch sent = new CountDownLatch(1);
+        run(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    sendStartCrash();
+                } finally {
+                    sent.countDown();
+                }
+            }
+        });
+        sent.await(StartCrash.SEND_WAIT_MS, TimeUnit.MILLISECONDS);
+    }
+
+    private static boolean startCrashDue(long version) {
+        SharedPreferences prefs = prefs();
+        return StartCrash.due(version, prefs.getLong("startCrashVersion", -1), prefs.getLong("startCrashRefusedAt", 0), System.currentTimeMillis());
+    }
+
+    /** Worker thread. Delivers the saved crash with the same proof as {@link #reportPresence}; kept while offline. */
+    private static void sendStartCrash() {
+        File file = startCrashFile();
+        if (http == null || !file.exists()) return;
+        long version = versionCode();
+        try {
+            if (!startCrashDue(version)) {
+                delete(file);
+                return;
+            }
+            JSONObject record = new JSONObject(Disk.read(file));
+            Http.Response challenge = http.post("/api/v1/sdk/pair/challenge", new JSONObject().put("packageName", app.getPackageName()), null, null);
+            String value = challenge.ok() && challenge.body != null ? challenge.body.optString("challenge", "") : "";
+            if (value.isEmpty()) return;
+            List<String> chain = InstallKey.presence(Base64.decode(value, Base64.NO_WRAP));
+            JSONObject body = chain == null ? null : StartCrash.body(record, version, app.getPackageName(), prefs().getString("installId", ""), chain);
+            if (body == null) {
+                // A phone that cannot prove the build (below Android 7), or a crash of a version since replaced.
+                delete(file);
+                return;
+            }
+            Http.Response response = http.post("/api/v1/sdk/start-crash", body, null, null);
+            if (response.ok()) {
+                prefs().edit().putLong("startCrashVersion", version).commit();
+                delete(file);
+                Log.i(TAG, "Crash at start reported");
+            } else if (response.code >= 400 && response.code < 500 && response.code != 429) {
+                prefs().edit().putLong("startCrashRefusedAt", System.currentTimeMillis()).commit();
+                delete(file);
+                Log.w(TAG, "Crash at start not accepted: " + refusal(response));
+            }
+        } catch (Throwable t) {
+            Log.i(TAG, "Crash at start not reported yet (offline?): " + t);
+        }
+    }
+
+    private static File startCrashFile() {
+        return new File(dir(), "start-crash.json");
+    }
+
+    private static void delete(File file) {
+        //noinspection ResultOfMethodCallIgnored
+        file.delete();
     }
 
     /** Once per process: the last process may have died without closing its session, and Android may say why. */
@@ -294,8 +386,19 @@ final class Core {
         });
     }
 
-    /** On the crashing thread: the process is about to die, so write synchronously. Unpaired installs record nothing. */
+    /**
+     * On the crashing thread: the process is about to die, so write synchronously. An unpaired install records only a
+     * crash before the app's first screen.
+     */
     static void recordCrash(Throwable error) {
+        recordPairedCrash(error);
+        try {
+            if (!opened) recordStartCrash(error);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void recordPairedCrash(Throwable error) {
         try {
             if (!paired && (app == null || prefs().getString("token", null) == null)) return;
             Crashes.State state = state();
