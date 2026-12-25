@@ -3,6 +3,7 @@ package com.yelora.testeloper.demo;
 import android.app.Activity;
 import android.os.Bundle;
 import android.widget.TextView;
+import com.yelora.testeloper.sdk.Testeloper;
 
 /** Moving between screens stays one session; the SDK counts the screens. */
 public class SecondActivity extends Activity {
@@ -19,5 +20,7 @@ public class SecondActivity extends Activity {
         root.setFitsSystemWindows(true);
         root.addView(text);
         setContentView(root);
+        // Used instead of the class name, when the build records pages.
+        Testeloper.screen("ikinci_ekran");
     }
 }

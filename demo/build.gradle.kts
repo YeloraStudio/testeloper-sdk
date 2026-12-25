@@ -3,6 +3,7 @@ import java.util.Properties
 // A plain app with the SDK, standing in for a developer's app under test. Java like the SDK: nothing else to set up.
 // Local settings (not in git) go in local.properties or ~/.gradle/gradle.properties:
 //   testeloperApiUrl=http://192.168.1.20:5280   an API on your network (default: the live API)
+//   testeloperDetailedStats=true                also record pages and named buttons (default: false)
 // Release signing: .local/demo-signing.properties (storeFile, storePassword, keyAlias, keyPassword).
 plugins {
     id("com.android.application")
@@ -25,6 +26,7 @@ android {
         versionCode = 4
         versionName = "0.5.0"
         manifestPlaceholders["testeloperApiUrl"] = setting("testeloperApiUrl") ?: ""
+        manifestPlaceholders["testeloperDetailedStats"] = setting("testeloperDetailedStats") ?: "false"
     }
 
     signingConfigs {

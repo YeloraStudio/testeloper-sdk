@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
         layout.addView(button("İkinci ekran", new Runnable() {
             @Override
             public void run() {
+                Testeloper.tap("ikinci_ekran");
                 startActivity(new Intent(MainActivity.this, SecondActivity.class));
             }
         }));

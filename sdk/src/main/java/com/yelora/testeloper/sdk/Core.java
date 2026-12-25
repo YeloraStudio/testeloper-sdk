@@ -19,6 +19,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -63,6 +64,10 @@ final class Core {
     private static volatile boolean opened;
     /** SystemClock.elapsedRealtime when the SDK started in this process; errors report the time since. */
     private static volatile long startElapsed;
+    /** Whether the app asked for pages and taps; null until the SDK started and read it. */
+    private static volatile Boolean detailedStats;
+    private static final AtomicBoolean WARNED_OFF = new AtomicBoolean();
+    private static final AtomicBoolean WARNED_NAME = new AtomicBoolean();
 
     private Core() {
     }
@@ -77,6 +82,9 @@ final class Core {
             started = true;
             startElapsed = SystemClock.elapsedRealtime();
             app = application;
+            boolean detailed = Config.detailedStats(application);
+            TRACKER.setDetailed(detailed);
+            detailedStats = detailed;
             Crashes.install();
             application.registerActivityLifecycleCallbacks(Lifecycle.INSTANCE);
             run(new Runnable() {
@@ -169,7 +177,8 @@ final class Core {
             JSONObject body = new JSONObject()
                 .put("packageName", app.getPackageName())
                 .put("sdkVersion", Testeloper.VERSION)
-                .put("appVersionCode", Math.max(1, version));
+                .put("appVersionCode", Math.max(1, version))
+                .put("detailedStats", Boolean.TRUE.equals(detailedStats));
             Http.Response challenge = http.post("/api/v1/sdk/pair/challenge", new JSONObject().put("packageName", app.getPackageName()), null, null);
             String value = challenge.ok() && challenge.body != null ? challenge.body.optString("challenge", "") : "";
             List<String> chain = value.isEmpty() ? null : InstallKey.presence(Base64.decode(value, Base64.NO_WRAP));
@@ -370,6 +379,12 @@ final class Core {
         prefs().edit().remove("token").remove("signed").apply();
         InstallKey.delete();
         paired = false;
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                TRACKER.recordingStopped();
+            }
+        });
     }
 
     // ---- Sessions, crashes, errors ----
@@ -487,6 +502,51 @@ final class Core {
                 flush();
             }
         });
+    }
+
+    // ---- Pages and taps ----
+
+    static void screen(String name) {
+        named(name, true);
+    }
+
+    static void tap(String name) {
+        named(name, false);
+    }
+
+    /**
+     * Any thread. Always posted, never run in place: a call from onCreate then lands after the activity has started and
+     * names that activity's page. The page is passed on even while unpaired, only to know where recording starts.
+     */
+    private static void named(String raw, final boolean page) {
+        try {
+            final long at = SystemClock.elapsedRealtime();
+            Boolean detailed = detailedStats;
+            if (detailed == null) return;
+            if (!detailed) {
+                if (WARNED_OFF.compareAndSet(false, true)) Log.w(TAG, "screen() and tap() do nothing: " + Config.DETAILED_STATS + " is not true in the manifest");
+                return;
+            }
+            final String name = Names.clean(raw);
+            if (name == null) {
+                // The name itself stays out of the log: it may be something personal.
+                if (WARNED_NAME.compareAndSet(false, true)) Log.w(TAG, "Name ignored in " + (page ? "screen()" : "tap()") + ": use 1-40 letters, digits, spaces or _ . - /");
+                return;
+            }
+            if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, (page ? "screen " : "tap ") + name + (paired ? "" : " (not paired: not recorded)"));
+            MAIN.post(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        if (page) TRACKER.screen(name, at);
+                        else if (paired) TRACKER.tap(name);
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Ignored: " + t);
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
     }
 
     // ---- Upload ----

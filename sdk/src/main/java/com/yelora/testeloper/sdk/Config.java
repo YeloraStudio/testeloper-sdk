@@ -5,10 +5,11 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 
-/** What the host app configured, read once on the SDK's thread. Every setting is optional: the app's package name identifies it. */
+/** What the host app configured; the API address is read on the SDK's thread, the switches at app start. Every setting is optional: the app's package name identifies it. */
 final class Config {
     static final String DEFAULT_API_URL = "https://testeloper-api.kemalkondakci.me";
     private static final String PREFIX = "com.yelora.testeloper.";
+    static final String DETAILED_STATS = PREFIX + "DETAILED_STATS";
 
     final String apiUrl;
 
@@ -25,6 +26,12 @@ final class Config {
     static boolean autoInit(Context context) {
         Bundle meta = metaData(context);
         return meta == null || meta.getBoolean(PREFIX + "AUTO_INIT", true);
+    }
+
+    /** Pages and named buttons are recorded only when the manifest says {@code true}. */
+    static boolean detailedStats(Context context) {
+        Bundle meta = metaData(context);
+        return meta != null && meta.getBoolean(DETAILED_STATS, false);
     }
 
     private static Bundle metaData(Context context) {

@@ -7,7 +7,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
 import org.json.JSONArray;
@@ -16,12 +18,15 @@ import org.json.JSONObject;
 
 /**
  * Bounded on-disk queue of sessions, crashes and process exits waiting to be sent. Survives process death and
- * offline days. Oldest entries are dropped first when a kind is full.
+ * offline days. Oldest entries are dropped first when a kind is full. Pages and taps have a size limit of their own:
+ * past it the oldest sessions lose them, but stay queued.
  */
 final class EventQueue {
     static final String SESSIONS = "sessions";
     static final String CRASHES = "crashes";
     static final String EXITS = "exits";
+    /** Most bytes of JSON all queued pages and taps may take together: the server refuses a report that is too large. */
+    static final int MAX_DETAIL_BYTES = 64 * 1024;
     private static final String[] KINDS = {SESSIONS, CRASHES, EXITS};
 
     private final File file;
@@ -39,6 +44,7 @@ final class EventQueue {
     synchronized void addSession(SessionTracker.Session s) throws IOException, JSONException {
         JSONObject q = read();
         append(q.getJSONArray(SESSIONS), Json.session(s), maxSessions);
+        limitDetails(q.getJSONArray(SESSIONS));
         Disk.writeAtomic(file, q.toString());
     }
 
@@ -119,6 +125,31 @@ final class EventQueue {
         while (a.length() > max) a.remove(0);
     }
 
+    private static void limitDetails(JSONArray sessions) throws IOException {
+        int[] sizes = new int[sessions.length()];
+        int total = 0;
+        for (int i = 0; i < sizes.length; i++) {
+            sizes[i] = detailBytes(sessions.optJSONObject(i));
+            total += sizes[i];
+        }
+        for (int i = 0; i < sizes.length && total > MAX_DETAIL_BYTES; i++) {
+            if (sizes[i] == 0) continue;
+            sessions.optJSONObject(i).remove("pages");
+            sessions.optJSONObject(i).remove("taps");
+            total -= sizes[i];
+        }
+    }
+
+    /** What pages and taps add to the report, their keys included. */
+    static int detailBytes(JSONObject session) throws IOException {
+        int bytes = 0;
+        for (String key : new String[] {"pages", "taps"}) {
+            Object value = session == null ? null : session.opt(key);
+            if (value != null) bytes += (",\"" + key + "\":" + value).getBytes("UTF-8").length;
+        }
+        return bytes;
+    }
+
     private static JSONArray drop(JSONArray a, int count) throws JSONException {
         JSONArray out = new JSONArray();
         for (int i = count; i < a.length(); i++) out.put(a.get(i));
@@ -152,7 +183,8 @@ final class OpenSessionStore {
         SessionTracker.Session s = null;
         try {
             JSONObject o = new JSONObject(Disk.read(file));
-            s = new SessionTracker.Session(Iso.parse(o.getString("startedAt")), Iso.parse(o.getString("endedAt")), o.getLong("foregroundMs"), o.optInt("screens"));
+            s = new SessionTracker.Session(Iso.parse(o.getString("startedAt")), Iso.parse(o.getString("endedAt")), o.getLong("foregroundMs"), o.optInt("screens"),
+                o.optInt("touches"), Json.pages(o.optJSONArray("pages")), Json.taps(o.optJSONArray("taps")));
         } catch (Exception ignored) {
         }
         //noinspection ResultOfMethodCallIgnored
@@ -167,15 +199,47 @@ final class Json {
 
     static JSONObject session(SessionTracker.Session s) {
         try {
-            return new JSONObject()
+            JSONObject o = new JSONObject()
                 .put("startedAt", Iso.format(s.startedAt))
                 .put("endedAt", Iso.format(s.endedAt))
                 .put("foregroundMs", s.foregroundMs)
                 .put("screens", s.screens)
-                .put("touches", 0);
+                .put("touches", s.touches);
+            if (s.pages != null) {
+                JSONArray pages = new JSONArray();
+                for (SessionTracker.Page p : s.pages) pages.put(new JSONObject().put("name", p.name).put("ms", p.ms).put("visits", p.visits));
+                o.put("pages", pages);
+            }
+            if (s.taps != null) {
+                JSONArray taps = new JSONArray();
+                // A null page is left out by put().
+                for (SessionTracker.Tap t : s.taps) taps.put(new JSONObject().put("page", t.page).put("name", t.name).put("count", t.count));
+                o.put("taps", taps);
+            }
+            return o;
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    static List<SessionTracker.Page> pages(JSONArray a) throws JSONException {
+        if (a == null) return null;
+        List<SessionTracker.Page> out = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.getJSONObject(i);
+            out.add(new SessionTracker.Page(o.getString("name"), o.getLong("ms"), o.getInt("visits")));
+        }
+        return out;
+    }
+
+    static List<SessionTracker.Tap> taps(JSONArray a) throws JSONException {
+        if (a == null) return null;
+        List<SessionTracker.Tap> out = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.getJSONObject(i);
+            out.add(new SessionTracker.Tap(o.isNull("page") ? null : o.getString("page"), o.getString("name"), o.getInt("count")));
+        }
+        return out;
     }
 }
 

@@ -6,8 +6,10 @@ import android.os.Bundle;
 import android.os.SystemClock;
 
 /**
- * Turns activity callbacks into sessions. Until pairing it only counts starts and stops in memory. It never touches
- * the app's windows or views, so it cannot conflict with UI libraries (AppCompat, Compose, game engines).
+ * Turns activity callbacks into sessions. Until pairing it only counts starts and stops in memory, and
+ * remembers the page in front when the app turned detailed statistics on. The one thing it changes in the app is each
+ * activity window's callback, wrapped by {@link TouchCounter} to count touches; every call is handed on to the callback
+ * that was there. It never touches views and never reads what is on them.
  */
 final class Lifecycle implements Application.ActivityLifecycleCallbacks {
     static final Lifecycle INSTANCE = new Lifecycle();
@@ -27,10 +29,15 @@ final class Lifecycle implements Application.ActivityLifecycleCallbacks {
             boolean cameToFront = !Core.TRACKER.inForeground();
             SessionTracker.Session finished = Core.TRACKER.activityStarted(activity.getClass().getName(), System.currentTimeMillis(), SystemClock.elapsedRealtime());
             if (finished != null) Core.sessionFinished(finished);
+            shown(activity);
             if (Core.isPaired()) Core.startCheckpoints();
             if (cameToFront) Core.appShown();
         } catch (Throwable ignored) {
         }
+    }
+
+    private static void shown(Activity activity) {
+        Core.TRACKER.activityShown(activity, Names.page(activity.getClass().getSimpleName()), SystemClock.elapsedRealtime());
     }
 
     @Override
@@ -58,6 +65,7 @@ final class Lifecycle implements Application.ActivityLifecycleCallbacks {
 
     /** Main thread, right after pairing while the app may be open. */
     void onPaired() {
+        Core.TRACKER.recordingStarted(SystemClock.elapsedRealtime());
         if (Core.TRACKER.inForeground()) Core.startCheckpoints();
     }
 
@@ -65,10 +73,20 @@ final class Lifecycle implements Application.ActivityLifecycleCallbacks {
     public void onActivityCreated(Activity activity, Bundle savedInstanceState) {
     }
 
-    /** The first screen of this process: if the app is still alive a moment later, it opened. */
+    /** Also after the first screen of this process: if the app is still alive a moment later, it opened. */
     @Override
     public void onActivityResumed(Activity activity) {
-        if (firstScreenSeen || activity instanceof PairActivity) return;
+        if (activity instanceof PairActivity) return;
+        try {
+            TouchCounter.install(activity);
+        } catch (Throwable ignored) {
+        }
+        try {
+            // Back from a translucent activity: this one never stopped, so it does not start again.
+            shown(activity);
+        } catch (Throwable ignored) {
+        }
+        if (firstScreenSeen) return;
         firstScreenSeen = true;
         Core.MAIN.postDelayed(new Runnable() {
             @Override

@@ -7,6 +7,8 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <!-- The SDK needs no setup. Only for development against another API (empty means the live one). -->
         <meta-data android:name="com.yelora.testeloper.API_URL" android:value="${testeloperApiUrl}" />
+        <!-- Pages and named buttons; off unless the build turns it on (testeloperDetailedStats=true). -->
+        <meta-data android:name="com.yelora.testeloper.DETAILED_STATS" android:value="${testeloperDetailedStats}" />
 
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>

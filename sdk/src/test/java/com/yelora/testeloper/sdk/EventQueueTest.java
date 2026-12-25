@@ -6,6 +6,9 @@ import static org.junit.Assert.assertTrue;
 
 import java.io.File;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
 
@@ -153,5 +156,67 @@ public class EventQueueTest {
         SessionTracker.Session s = store.take();
         assertEquals(4_000, s.foregroundMs);
         assertEquals(null, store.take());
+    }
+
+    private static SessionTracker.Session withDetails(long startedAt, int entries) {
+        List<SessionTracker.Page> pages = new ArrayList<>();
+        List<SessionTracker.Tap> taps = new ArrayList<>();
+        for (int i = 0; i < entries; i++) {
+            pages.add(new SessionTracker.Page("\u00f6deme sayfas\u0131 " + i, 1_000 + i, 1 + i));
+            taps.add(new SessionTracker.Tap(i == 0 ? null : "\u00f6deme sayfas\u0131 " + i, "sat\u0131n al", 1 + i));
+        }
+        return new SessionTracker.Session(startedAt, startedAt + 9_000, 9_000, 2, 17, pages, taps);
+    }
+
+    @Test
+    public void a_killed_process_keeps_touches_pages_and_taps() throws Exception {
+        File open = file();
+        new OpenSessionStore(open).save(withDetails(5_000, 2));
+        EventQueue queue = new EventQueue(file(), 200, 20, 20);
+        queue.addSession(new OpenSessionStore(open).take());
+
+        JSONObject s = queue.peek().getJSONArray("sessions").getJSONObject(0);
+        assertEquals(17, s.getInt("touches"));
+        assertEquals(2, s.getJSONArray("pages").length());
+        JSONObject page = s.getJSONArray("pages").getJSONObject(1);
+        assertEquals("\u00f6deme sayfas\u0131 1", page.getString("name"));
+        assertEquals(1_001, page.getLong("ms"));
+        assertEquals(2, page.getInt("visits"));
+        assertFalse(s.getJSONArray("taps").getJSONObject(0).has("page"));
+        JSONObject tap = s.getJSONArray("taps").getJSONObject(1);
+        assertEquals("\u00f6deme sayfas\u0131 1", tap.getString("page"));
+        assertEquals("sat\u0131n al", tap.getString("name"));
+        assertEquals(2, tap.getInt("count"));
+    }
+
+    @Test
+    public void a_session_without_details_comes_back_without_them() throws Exception {
+        OpenSessionStore store = new OpenSessionStore(file());
+        store.save(new SessionTracker.Session(5_000, 9_000, 4_000, 1));
+        SessionTracker.Session s = store.take();
+        assertEquals(null, s.pages);
+        assertEquals(null, s.taps);
+    }
+
+    @Test
+    public void past_64_kb_the_oldest_sessions_lose_their_details_but_stay() throws Exception {
+        EventQueue queue = new EventQueue(file(), 200, 20, 20);
+        int each = EventQueue.detailBytes(Json.session(withDetails(0, 60)));
+        int fit = EventQueue.MAX_DETAIL_BYTES / each;
+        for (int i = 0; i < fit; i++) queue.addSession(withDetails(i * 10_000L, 60));
+        assertTrue(queue.peek().getJSONArray("sessions").getJSONObject(0).has("pages"));
+        for (int i = fit; i < fit + 2; i++) queue.addSession(withDetails(i * 10_000L, 60));
+
+        JSONArray sessions = queue.peek().getJSONArray("sessions");
+        assertEquals(fit + 2, sessions.length());
+        int total = 0;
+        for (int i = 0; i < sessions.length(); i++) {
+            JSONObject s = sessions.getJSONObject(i);
+            assertEquals(i >= 2, s.has("pages"));
+            assertEquals(i >= 2, s.has("taps"));
+            assertEquals(17, s.getInt("touches"));
+            total += EventQueue.detailBytes(s);
+        }
+        assertTrue(total <= EventQueue.MAX_DETAIL_BYTES);
     }
 }
