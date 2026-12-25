@@ -24,9 +24,11 @@ final class Lifecycle implements Application.ActivityLifecycleCallbacks {
     public void onActivityStarted(Activity activity) {
         if (activity instanceof PairActivity) return;
         try {
+            boolean cameToFront = !Core.TRACKER.inForeground();
             SessionTracker.Session finished = Core.TRACKER.activityStarted(activity.getClass().getName(), System.currentTimeMillis(), SystemClock.elapsedRealtime());
             if (finished != null) Core.sessionFinished(finished);
             if (Core.isPaired()) Core.startCheckpoints();
+            if (cameToFront) Core.appShown();
         } catch (Throwable ignored) {
         }
     }

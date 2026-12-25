@@ -6,7 +6,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import org.json.JSONObject;
 
-/** A minimal JSON client on HttpURLConnection, so the SDK adds no dependency to the host app. Worker thread only. */
+/** A minimal JSON client on HttpURLConnection, so the SDK brings no HTTP library into the host app. Worker thread only. */
 final class Http {
     static final String TOKEN_HEADER = "X-Testeloper-Sdk-Token";
     static final String SEQUENCE_HEADER = "X-Testeloper-Seq";

@@ -52,6 +52,8 @@ final class Core {
     private static Http http;
     private static EventQueue queue;
     private static OpenSessionStore openSession;
+    /** Worker thread only. */
+    private static final PlayUpdate PLAY_UPDATE = new PlayUpdate();
     private static boolean started;
     private static volatile boolean paired;
     private static volatile boolean loaded;
@@ -113,7 +115,38 @@ final class Core {
         run(new Runnable() {
             @Override
             public void run() {
-                if (loaded) reportPresence();
+                if (!loaded) return;
+                // First: it does not wait, the presence report may.
+                askPlay();
+                reportPresence();
+            }
+        });
+    }
+
+    /** Main thread: the app came to the front. The first time is {@link #appOpened}'s, once the screen has stayed up. */
+    static void appShown() {
+        if (!opened || !paired) return;
+        run(new Runnable() {
+            @Override
+            public void run() {
+                askPlay();
+            }
+        });
+    }
+
+    /** Worker thread. Asks Google Play whether it offers this phone a newer build, at most once an hour; the answer is uploaded when it comes. */
+    private static void askPlay() {
+        if (!paired || !opened || !PLAY_UPDATE.startAsking(SystemClock.elapsedRealtime())) return;
+        PlayUpdate.ask(app, versionCode(), new PlayUpdate.Callback() {
+            @Override
+            public void done(final PlayUpdate.Answer answer) {
+                run(new Runnable() {
+                    @Override
+                    public void run() {
+                        PLAY_UPDATE.answered(answer, SystemClock.elapsedRealtime());
+                        if (answer != null && paired) flush();
+                    }
+                });
             }
         });
     }
@@ -262,6 +295,8 @@ final class Core {
                 Lifecycle.INSTANCE.onPaired();
             }
         });
+        // Paired while the app was already open; otherwise appOpened asks.
+        askPlay();
         flush();
     }
 
@@ -282,7 +317,10 @@ final class Core {
                 } catch (Throwable t) {
                     Log.w(TAG, "Pairing failed: " + t);
                 }
-                if (ok) becamePaired();
+                if (ok) {
+                    PLAY_UPDATE.reset();
+                    becamePaired();
+                }
                 final boolean result = ok;
                 MAIN.post(new Runnable() {
                     @Override
@@ -492,19 +530,23 @@ final class Core {
         String token = prefs().getString("token", null);
         if (token == null || http == null) return true;
         JSONObject q = queue().peek();
+        PlayUpdate.Answer update = PLAY_UPDATE.pending(SystemClock.elapsedRealtime());
         // The first upload of each process carries the install time even with nothing queued.
-        if (EventQueue.isEmpty(q) && sentOnce) return true;
+        if (!PlayUpdate.uploadDue(EventQueue.isEmpty(q), sentOnce, update)) return true;
         JSONArray sessions = q.getJSONArray(EventQueue.SESSIONS);
         JSONArray crashes = q.getJSONArray(EventQueue.CRASHES);
         JSONArray exits = q.getJSONArray(EventQueue.EXITS);
-        Long installed = firstInstallAt();
+        PackageInfo installed = packageInfo();
         JSONObject body = new JSONObject()
-            .put("firstInstallAt", installed == null ? JSONObject.NULL : Iso.format(installed))
+            .put("firstInstallAt", installed == null ? JSONObject.NULL : Iso.format(installed.firstInstallTime))
+            .put("lastUpdatedAt", installed == null ? JSONObject.NULL : Iso.format(installed.lastUpdateTime))
             .put("versionCode", versionCode())
             .put("sdkVersion", Testeloper.VERSION)
             .put("sessions", sessions)
             .put("crashes", crashes)
             .put("exits", exits);
+        // Left out while unknown.
+        if (update != null) body.put("playUpdate", update.json());
         Http.Response response = http.post("/api/v1/sdk/events", body, token, SIGNER);
         if (response.code == 401) {
             revoked();
@@ -513,10 +555,13 @@ final class Core {
         if (!response.ok()) {
             Log.w(TAG, "Upload refused: HTTP " + response.code);
             // A report the server refuses as malformed will not get better; anything else is retried later.
-            if (response.code == 400) queue().acknowledge(sessions.length(), crashes.length(), exits.length());
-            return response.code == 400;
+            if (response.code != 400) return false;
+            queue().acknowledge(sessions.length(), crashes.length(), exits.length());
+            PLAY_UPDATE.delivered();
+            return true;
         }
         queue().acknowledge(sessions.length(), crashes.length(), exits.length());
+        PLAY_UPDATE.delivered();
         sentOnce = true;
         return true;
     }
@@ -563,9 +608,9 @@ final class Core {
         return new File(app.getFilesDir(), "testeloper");
     }
 
-    private static Long firstInstallAt() {
+    private static PackageInfo packageInfo() {
         try {
-            return app.getPackageManager().getPackageInfo(app.getPackageName(), 0).firstInstallTime;
+            return app.getPackageManager().getPackageInfo(app.getPackageName(), 0);
         } catch (Throwable t) {
             return null;
         }

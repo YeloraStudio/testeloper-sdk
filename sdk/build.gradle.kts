@@ -1,12 +1,13 @@
-// Testeloper SDK. Pure Java with no runtime dependencies (not even the Kotlin standard library), so it fits any
-// Android build: Java, Kotlin, Flutter, React Native, Unity, .NET MAUI, Cordova. Add it to the closed-test build only.
+// Testeloper SDK. Pure Java with one runtime dependency, Google's Play in-app updates library (only asked whether an
+// update is offered), so it fits any Android build: Java, Kotlin, Flutter, React Native, Unity, .NET MAUI, Cordova.
+// Add it to the closed-test build only.
 plugins {
     id("com.android.library")
     id("maven-publish")
 }
 
 // JitPack builds a Git tag and passes it as VERSION; the coordinates are com.github.YeloraStudio:testeloper-sdk:<tag>.
-version = System.getenv("VERSION") ?: "0.4.0"
+version = System.getenv("VERSION") ?: "0.5.0"
 
 android {
     namespace = "com.yelora.testeloper.sdk"
@@ -36,7 +37,7 @@ afterEvaluate {
                 artifactId = "testeloper-sdk"
                 pom {
                     name.set("Testeloper SDK")
-                    description.set("Measures closed-test usage for the Testeloper platform. No dependencies.")
+                    description.set("Measures closed-test usage for the Testeloper platform. Its only direct dependency is Google's Play in-app updates library.")
                     licenses { license { name.set("Apache-2.0"); url.set("https://www.apache.org/licenses/LICENSE-2.0") } }
                 }
             }
@@ -45,6 +46,8 @@ afterEvaluate {
 }
 
 dependencies {
+    // The only one. Used under the Play Core SDK terms: https://developer.android.com/guide/playcore#license
+    implementation("com.google.android.play:app-update:2.1.0")
     testImplementation("junit:junit:4.13.2")
     // Android's org.json is a stub in local unit tests.
     testImplementation("org.json:json:20240303")
