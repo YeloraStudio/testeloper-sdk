@@ -93,6 +93,11 @@ final class EventQueue {
         Disk.writeAtomic(file, q.toString());
     }
 
+    /** Drops everything: it was recorded before a new pairing. Throws when the file cannot be removed. */
+    synchronized void clear() throws IOException {
+        if (file.exists() && !file.delete()) throw new IOException("Cannot delete " + file);
+    }
+
     static boolean isEmpty(JSONObject q) {
         for (String kind : KINDS) if (q.optJSONArray(kind) != null && q.optJSONArray(kind).length() > 0) return false;
         return true;

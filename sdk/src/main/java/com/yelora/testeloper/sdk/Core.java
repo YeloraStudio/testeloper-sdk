@@ -59,6 +59,11 @@ final class Core {
     private static volatile boolean paired;
     /** A tester is being paired and the tracker still holds the use from before: nothing of it may be saved or sent. */
     private static volatile boolean earlierUse;
+    /**
+     * Counts the pairings made in this process; written on the worker. Work handed to the worker notes it first, before
+     * looking at {@link #earlierUse}, and is dropped when a new pairing overtook it.
+     */
+    private static volatile int pairing;
     private static volatile boolean loaded;
     private static volatile boolean sentOnce;
     private static volatile int retryAttempt;
@@ -370,8 +375,13 @@ final class Core {
         }
         boolean signed = chain != null && !"none".equals(response.body.optString("attestation", "none"));
         if (!signed) InstallKey.delete();
-        // Use and exits before pairing belong to nobody's test: count from now. Committed before reporting anything.
+        // Whatever came before this pairing must not go out under it: count from now. Dropped only once the new token is
+        // here, so a failed attempt loses nothing, and before it is stored, so a death in between cannot send it either.
+        queue().clear();
+        openSession().clear();
         earlierUse = true;
+        pairing++;
+        // Committed before reporting anything.
         prefs().edit()
             .putString("token", token)
             .putLong("pairedAt", System.currentTimeMillis())
@@ -397,25 +407,21 @@ final class Core {
 
     // ---- Sessions, crashes, errors ----
 
-    /** Main thread, once the tracker started over. A session saved under an earlier pairing goes too. */
+    /** Main thread, once the tracker started over. */
     static void earlierUseDropped() {
         earlierUse = false;
-        run(new Runnable() {
-            @Override
-            public void run() {
-                openSession().clear();
-            }
-        });
     }
 
     /** Main thread: saves the open session so a sudden death loses at most CHECKPOINT_MS. */
     static void checkpoint() {
+        final int now = pairing;
         if (!paired || earlierUse) return;
         final SessionTracker.Session snapshot = TRACKER.snapshot(SystemClock.elapsedRealtime());
         if (snapshot == null) return;
         run(new Runnable() {
             @Override
             public void run() {
+                if (now != pairing) return;
                 try {
                     openSession().save(snapshot);
                 } catch (Throwable t) {
@@ -443,10 +449,12 @@ final class Core {
 
     /** Main thread, with a finished session. Queued first, then the checkpoint dropped: a death in between only means a resend. */
     static void sessionFinished(final SessionTracker.Session session) {
+        final int now = pairing;
         if (!paired || earlierUse || session == null) return;
         run(new Runnable() {
             @Override
             public void run() {
+                if (now != pairing) return;
                 try {
                     queue().addSession(session);
                     openSession().clear();
@@ -507,12 +515,14 @@ final class Core {
     }
 
     static void reportError(final String type, final String message, final String stack, final boolean fatal) {
+        final int now = pairing;
         if (!paired) return;
         final long at = System.currentTimeMillis();
         final Crashes.State state = state();
         run(new Runnable() {
             @Override
             public void run() {
+                if (now != pairing) return;
                 try {
                     queue().addCrash(at, type, message, stack, fatal, state);
                 } catch (Throwable t) {

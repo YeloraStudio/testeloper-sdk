@@ -140,6 +140,26 @@ public class EventQueueTest {
     }
 
     @Test
+    public void nothing_queued_before_a_new_pairing_is_left_to_send() throws Exception {
+        File file = file();
+        EventQueue queue = new EventQueue(file, 200, 20, 20);
+        queue.clear(); // nothing queued yet: no error
+        queue.addSession(new SessionTracker.Session(1_000, 2_000, 1_000, 1));
+        queue.addCrash(1_500, "E", "before", null, true);
+        queue.addExit(1_600, "anr", null);
+        queue.clear();
+        assertTrue(EventQueue.isEmpty(queue.peek()));
+        assertTrue(EventQueue.isEmpty(new EventQueue(file, 200, 20, 20).peek()));
+
+        queue.addSession(new SessionTracker.Session(5_000, 6_000, 1_000, 1));
+        JSONObject q = queue.peek();
+        assertEquals(1, q.getJSONArray("sessions").length());
+        assertEquals("1970-01-01T00:00:05.000Z", q.getJSONArray("sessions").getJSONObject(0).getString("startedAt"));
+        assertEquals(0, q.getJSONArray("crashes").length());
+        assertEquals(0, q.getJSONArray("exits").length());
+    }
+
+    @Test
     public void a_damaged_file_starts_over_instead_of_breaking_the_sdk() throws Exception {
         File file = file();
         Files.write(file.toPath(), "{not json".getBytes("UTF-8"));
