@@ -600,45 +600,43 @@ final class Core {
         }
     }
 
-    /** True when everything queued was delivered (or deliberately dropped). */
+    /** False when it is worth trying again soon. */
     private static boolean upload() throws Exception {
-        String token = prefs().getString("token", null);
+        final String token = prefs().getString("token", null);
         if (token == null || http == null) return true;
-        JSONObject q = queue().peek();
-        PlayUpdate.Answer update = PLAY_UPDATE.pending(SystemClock.elapsedRealtime());
         // The first upload of each process carries the install time even with nothing queued.
-        if (!PlayUpdate.uploadDue(EventQueue.isEmpty(q), sentOnce, update)) return true;
-        JSONArray sessions = q.getJSONArray(EventQueue.SESSIONS);
-        JSONArray crashes = q.getJSONArray(EventQueue.CRASHES);
-        JSONArray exits = q.getJSONArray(EventQueue.EXITS);
+        if (!PlayUpdate.uploadDue(EventQueue.isEmpty(queue().peek()), sentOnce, PLAY_UPDATE.pending(SystemClock.elapsedRealtime()))) return true;
+        int code = UploadPart.sendAll(queue(), new UploadPart.Sender() {
+            @Override
+            public int send(UploadPart part) throws Exception {
+                return upload(part, token);
+            }
+        });
+        if (code == 401) {
+            revoked();
+            return true;
+        }
+        return UploadPart.settled(code);
+    }
+
+    private static int upload(UploadPart part, String token) throws Exception {
+        PlayUpdate.Answer update = PLAY_UPDATE.pending(SystemClock.elapsedRealtime());
         PackageInfo installed = packageInfo();
         JSONObject body = new JSONObject()
             .put("firstInstallAt", installed == null ? JSONObject.NULL : Iso.format(installed.firstInstallTime))
             .put("lastUpdatedAt", installed == null ? JSONObject.NULL : Iso.format(installed.lastUpdateTime))
             .put("versionCode", versionCode())
             .put("sdkVersion", Testeloper.VERSION)
-            .put("sessions", sessions)
-            .put("crashes", crashes)
-            .put("exits", exits);
+            .put("sessions", part.sessions)
+            .put("crashes", part.crashes)
+            .put("exits", part.exits);
         // Left out while unknown.
         if (update != null) body.put("playUpdate", update.json());
         Http.Response response = http.post("/api/v1/sdk/events", body, token, SIGNER);
-        if (response.code == 401) {
-            revoked();
-            return true;
-        }
-        if (!response.ok()) {
-            Log.w(TAG, "Upload refused: HTTP " + response.code);
-            // A report the server refuses as malformed will not get better; anything else is retried later.
-            if (response.code != 400) return false;
-            queue().acknowledge(sessions.length(), crashes.length(), exits.length());
-            PLAY_UPDATE.delivered();
-            return true;
-        }
-        queue().acknowledge(sessions.length(), crashes.length(), exits.length());
-        PLAY_UPDATE.delivered();
-        sentOnce = true;
-        return true;
+        if (response.ok()) sentOnce = true;
+        else if (response.code != 401) Log.w(TAG, "Upload refused: HTTP " + response.code);
+        if (response.ok() || response.code == 400) PLAY_UPDATE.delivered();
+        return response.code;
     }
 
     /**
