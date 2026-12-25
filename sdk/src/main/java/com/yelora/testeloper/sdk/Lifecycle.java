@@ -37,7 +37,7 @@ final class Lifecycle implements Application.ActivityLifecycleCallbacks {
     }
 
     private static void shown(Activity activity) {
-        Core.TRACKER.activityShown(activity, Names.page(activity.getClass().getSimpleName()), SystemClock.elapsedRealtime());
+        Core.TRACKER.activityShown(activity, activity.getClass().getName(), Names.page(activity.getClass().getSimpleName()), SystemClock.elapsedRealtime());
     }
 
     @Override
@@ -63,8 +63,17 @@ final class Lifecycle implements Application.ActivityLifecycleCallbacks {
         }
     }
 
-    /** Main thread, right after pairing while the app may be open. */
-    void onPaired() {
+    /**
+     * Main thread, once this process knows the install is paired; the app may be open.
+     *
+     * @param now true when the tester paired it just now, false when it was paired in an earlier process: then the use
+     *            since this process started counts too
+     */
+    void onPaired(boolean now) {
+        if (now) {
+            Core.TRACKER.pairedNow(System.currentTimeMillis(), SystemClock.elapsedRealtime());
+            Core.earlierUseDropped();
+        }
         Core.TRACKER.recordingStarted(SystemClock.elapsedRealtime());
         if (Core.TRACKER.inForeground()) Core.startCheckpoints();
     }

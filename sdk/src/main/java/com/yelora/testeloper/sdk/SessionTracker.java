@@ -90,6 +90,7 @@ final class SessionTracker {
     private long foregroundMs;
     private long lastStop;
     private final Set<String> screens = new HashSet<>();
+    private String screenInFront;
 
     private int touches;
     private long lastDownTime = -1;
@@ -135,8 +136,13 @@ final class SessionTracker {
             countedUntil = elapsed;
         }
         started++;
-        screens.add(screen);
+        screenSeen(screen);
         return finished;
+    }
+
+    private void screenSeen(String screen) {
+        screenInFront = screen;
+        screens.add(screen);
     }
 
     void activityStopped(long elapsed) {
@@ -174,6 +180,22 @@ final class SessionTracker {
         this.detailed = detailed;
     }
 
+    /**
+     * A tester was paired just now. Use before this moment belongs to nobody's test: an app in front starts a new
+     * session here, with the screen in front; one in the background starts it when it is opened again.
+     */
+    void pairedNow(long wall, long elapsed) {
+        foregroundMs = 0;
+        screens.clear();
+        clearDetails();
+        open = started > 0;
+        if (!open) return;
+        startWall = wall;
+        startElapsed = elapsed;
+        foregroundSince = elapsed;
+        screens.add(screenInFront);
+    }
+
     /** The install is paired: touches and taps count from now, pages from the one in front. */
     void recordingStarted(long elapsed) {
         clearDetails();
@@ -199,7 +221,8 @@ final class SessionTracker {
     // ---- Pages and taps ----
 
     /** An activity started or came back to the front. The page is the name the app last gave it, else {@code autoName}. */
-    void activityShown(Object activity, String autoName, long elapsed) {
+    void activityShown(Object activity, String screen, String autoName, long elapsed) {
+        if (started > 0) screenSeen(screen);
         if (!detailed) return;
         if (front.get() != activity) front = new WeakReference<>(activity);
         String given = givenNames.get(activity);

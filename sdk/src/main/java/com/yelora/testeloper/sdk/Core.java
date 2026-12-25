@@ -57,6 +57,8 @@ final class Core {
     private static final PlayUpdate PLAY_UPDATE = new PlayUpdate();
     private static boolean started;
     private static volatile boolean paired;
+    /** A tester is being paired and the tracker still holds the use from before: nothing of it may be saved or sent. */
+    private static volatile boolean earlierUse;
     private static volatile boolean loaded;
     private static volatile boolean sentOnce;
     private static volatile int retryAttempt;
@@ -113,7 +115,7 @@ final class Core {
         sendStartCrash();
         if (prefs.getString("token", null) != null) {
             recoverPreviousProcess();
-            becamePaired();
+            becamePaired(false);
         }
     }
 
@@ -297,12 +299,12 @@ final class Core {
         }
     }
 
-    private static void becamePaired() {
+    private static void becamePaired(final boolean now) {
         paired = true;
         MAIN.post(new Runnable() {
             @Override
             public void run() {
-                Lifecycle.INSTANCE.onPaired();
+                Lifecycle.INSTANCE.onPaired(now);
             }
         });
         // Paired while the app was already open; otherwise appOpened asks.
@@ -329,7 +331,7 @@ final class Core {
                 }
                 if (ok) {
                     PLAY_UPDATE.reset();
-                    becamePaired();
+                    becamePaired(true);
                 }
                 final boolean result = ok;
                 MAIN.post(new Runnable() {
@@ -364,7 +366,8 @@ final class Core {
         }
         boolean signed = chain != null && !"none".equals(response.body.optString("attestation", "none"));
         if (!signed) InstallKey.delete();
-        // Exits before pairing belong to nobody's test: count from now. Committed before reporting anything.
+        // Use and exits before pairing belong to nobody's test: count from now. Committed before reporting anything.
+        earlierUse = true;
         prefs().edit()
             .putString("token", token)
             .putLong("pairedAt", System.currentTimeMillis())
@@ -390,9 +393,20 @@ final class Core {
 
     // ---- Sessions, crashes, errors ----
 
+    /** Main thread, once the tracker started over. A session saved under an earlier pairing goes too. */
+    static void earlierUseDropped() {
+        earlierUse = false;
+        run(new Runnable() {
+            @Override
+            public void run() {
+                openSession().clear();
+            }
+        });
+    }
+
     /** Main thread: saves the open session so a sudden death loses at most CHECKPOINT_MS. */
     static void checkpoint() {
-        if (!paired) return;
+        if (!paired || earlierUse) return;
         final SessionTracker.Session snapshot = TRACKER.snapshot(SystemClock.elapsedRealtime());
         if (snapshot == null) return;
         run(new Runnable() {
@@ -425,7 +439,7 @@ final class Core {
 
     /** Main thread, with a finished session. Queued first, then the checkpoint dropped: a death in between only means a resend. */
     static void sessionFinished(final SessionTracker.Session session) {
-        if (!paired || session == null) return;
+        if (!paired || earlierUse || session == null) return;
         run(new Runnable() {
             @Override
             public void run() {
@@ -457,7 +471,7 @@ final class Core {
             if (!paired && (app == null || prefs().getString("token", null) == null)) return;
             Crashes.State state = state();
             queue().addCrash(System.currentTimeMillis(), error.getClass().getName(), String.valueOf(error.getMessage()), Log.getStackTraceString(error), true, state);
-            SessionTracker.Session snapshot = TRACKER.snapshot(SystemClock.elapsedRealtime());
+            SessionTracker.Session snapshot = earlierUse ? null : TRACKER.snapshot(SystemClock.elapsedRealtime());
             if (snapshot != null) openSession().save(snapshot);
         } catch (Throwable ignored) {
             // Never stand between the app and its own crash handling.

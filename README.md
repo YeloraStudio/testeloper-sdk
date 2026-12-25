@@ -18,6 +18,7 @@ dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.5.0") }
 That's all: no key, no code. The SDK starts by itself. Until a tester pairs it from the Testeloper app it records nothing about
 use; it only tells Testeloper, once per app version, that the build opens, or, if the app crashes before its first screen, what
 the crash was (exception type, message, stack trace). Such a build can never be paired, so nobody would hear about it otherwise.
+Use counts from the moment of pairing: a session already running then starts over, and what came before it is never sent.
 Update Play Console's **Data safety** form before uploading (the Testeloper panel lists what to tick).
 
 **Play update check.** On a paired install the SDK asks Google Play whether a newer build of your app is offered to that phone.
@@ -49,6 +50,7 @@ dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.5.0") }
 Bu kadar: anahtar yok, kod yok. SDK kendiliğinden başlar. Bir tester Testeloper uygulamasından eşleştirene kadar kullanım kaydetmez;
 yalnız uygulama sürümü başına bir kez uygulamanın açıldığını, ilk ekrandan önce çökerse de çökmeyi (istisna türü, mesajı, yığın izi)
 bildirir. Böyle bir sürüm hiç eşleşemez, bu yüzden başka türlü kimsenin haberi olmazdı.
+Kullanım eşleşme anından itibaren sayılır: o sırada açık olan oturum baştan başlar, öncesi hiç gönderilmez.
 Yüklemeden önce Play Console'daki **Veri güvenliği** formunu güncelleyin (Testeloper paneli neyin işaretleneceğini gösterir).
 
 **Play güncelleme kontrolü.** SDK, eşleşmiş kurulumda Google Play'e o telefona uygulamanızın daha yeni bir sürümünün sunulup

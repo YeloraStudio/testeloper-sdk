@@ -19,8 +19,9 @@ The attestation is a certificate chain made by Android. It shows which app this 
 state of the phone, so that Testeloper can check that the report comes from the real app. Phones below Android 7 cannot create
 one and send the first report without it. The install ID is a random value the SDK creates on this install.
 
-Nothing about how you use the app is sent before pairing. While the app is running, the SDK keeps the times of the latest session
-and the number of screens opened in memory only. If you pair before the app's process ends, that session is sent too.
+Nothing about how you use the app before pairing is sent, not even after you pair. While the app is running, the SDK keeps the
+times of the latest session and the number of screens opened in memory only. When you pair, these are dropped and counting starts
+from that moment.
 
 **When you pair**
 
@@ -59,8 +60,9 @@ imzalandığını ve telefonun güvenlik durumunu gösterir; Testeloper bildirim
 Android 7'den eski telefonlar bu kaydı oluşturamaz ve ilk bildirimi onsuz gönderir. Kurulum kimliği, SDK'nın bu kurulum için
 oluşturduğu rastgele bir değerdir.
 
-Eşleştirmeden önce uygulamayı nasıl kullandığınıza dair hiçbir şey gönderilmez. Uygulama çalışırken SDK, son oturumun zamanlarını
-ve açılan ekran sayısını yalnız bellekte tutar. Uygulamanın süreci kapanmadan eşleştirirseniz o oturum da gönderilir.
+Eşleştirmeden önce uygulamayı nasıl kullandığınıza dair hiçbir şey, sonradan eşleştirseniz bile gönderilmez. Uygulama çalışırken
+SDK, son oturumun zamanlarını ve açılan ekran sayısını yalnız bellekte tutar. Eşleştirdiğinizde bunlar silinir ve sayım o andan
+başlar.
 
 **Eşleştirirken**
 

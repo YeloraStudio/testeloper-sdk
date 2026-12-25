@@ -84,7 +84,7 @@ public class SessionTrackerTest {
 
     private static SessionTracker.Session start(SessionTracker t, Object activity, String page, long at) {
         SessionTracker.Session finished = t.activityStarted(page, at, at);
-        t.activityShown(activity, page, at);
+        t.activityShown(activity, page, page, at);
         return finished;
     }
 
@@ -198,7 +198,7 @@ public class SessionTrackerTest {
         start(t, main, "Main", 0);
         t.screen("home", 100);
         start(t, second, "Second", 10_000);
-        t.activityShown(main, "Main", 12_000); // from a translucent activity: resumed, not started
+        t.activityShown(main, "Main", "Main", 12_000); // from a translucent activity: resumed, not started
         assertEquals("home 10000 1, Second 2000 1, home 1000 1", pages(t.snapshot(13_000)));
         t.activityStopped(13_000);
         t.activityStopped(13_000);
@@ -297,5 +297,50 @@ public class SessionTrackerTest {
         assertNull(s.taps);
         assertFalse(Json.session(s).has("pages"));
         assertFalse(Json.session(s).has("taps"));
+    }
+
+    // ---- Pairing ----
+
+    @Test
+    public void use_counts_from_the_moment_of_pairing() {
+        tracker.activityStarted("Main", 1_000_000, 0);
+        tracker.activityStarted("Second", 1_010_000, 10_000);
+        tracker.activityStopped(10_300);
+        tracker.touched(11_000);
+        tracker.pairedNow(1_060_000, 60_000);
+        tracker.recordingStarted(60_000);
+        tracker.touched(61_000);
+        tracker.activityStopped(90_000);
+
+        SessionTracker.Session s = tracker.closeIfIdle(100_000);
+        assertEquals(1_060_000, s.startedAt);
+        assertEquals(1_090_000, s.endedAt);
+        assertEquals(30_000, s.foregroundMs);
+        assertEquals(1, s.screens); // Second, the one in front
+        assertEquals(1, s.touches);
+    }
+
+    @Test
+    public void pairing_in_the_background_drops_the_session_before_it() {
+        tracker.activityStarted("Main", 0, 0);
+        tracker.activityStopped(5_000);
+        tracker.pairedNow(6_000, 6_000);
+        assertNull(tracker.snapshot(6_100));
+        assertNull(tracker.closeIfIdle(20_000));
+
+        // Opened again within the gap: a new session all the same.
+        assertNull(tracker.activityStarted("Main", 6_500, 6_500));
+        SessionTracker.Session s = tracker.snapshot(8_500);
+        assertEquals(6_500, s.startedAt);
+        assertEquals(2_000, s.foregroundMs);
+    }
+
+    @Test
+    public void an_install_paired_earlier_keeps_the_use_since_the_process_started() {
+        tracker.activityStarted("Main", 0, 0);
+        tracker.recordingStarted(700);
+        SessionTracker.Session s = tracker.snapshot(5_000);
+        assertEquals(0, s.startedAt);
+        assertEquals(5_000, s.foregroundMs);
     }
 }
