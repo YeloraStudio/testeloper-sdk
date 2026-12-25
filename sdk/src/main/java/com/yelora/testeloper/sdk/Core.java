@@ -145,7 +145,11 @@ final class Core {
         });
     }
 
-    /** Worker thread. Asks Google Play whether it offers this phone a newer build, at most once an hour; the answer is uploaded when it comes. */
+    /**
+     * Worker thread. Asks Google Play whether it offers this phone a newer build; the answer is uploaded when it comes.
+     * Asks once per process, then again on a later open when the last ask is over an hour old or gave no usable answer.
+     * A new pairing asks again too.
+     */
     private static void askPlay() {
         if (!paired || !opened || !PLAY_UPDATE.startAsking(SystemClock.elapsedRealtime())) return;
         PlayUpdate.ask(app, versionCode(), new PlayUpdate.Callback() {
