@@ -1,6 +1,6 @@
 # Testeloper SDK
 
-Measures how testers use your app during a Testeloper closed test. Pure Java, no dependencies, Android 5+.
+Measures how testers use your app during a Testeloper closed test. Pure Java, Android 5+, one dependency (Google's Play in-app updates library).
 Works in any Android app: Java, Kotlin, Flutter, React Native, Unity, .NET MAUI.
 
 ## English
@@ -12,13 +12,24 @@ Add it before you register your app on Testeloper, and remove it before you go t
 dependencyResolutionManagement { repositories { maven("https://jitpack.io") } }
 
 // app/build.gradle.kts
-dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.4.0") }
+dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.5.0") }
 ```
 
 That's all: no key, no code. The SDK starts by itself. Until a tester pairs it from the Testeloper app it records nothing about
 use; it only tells Testeloper, once per app version, that the build opens, or, if the app crashes before its first screen, what
 the crash was (exception type, message, stack trace). Such a build can never be paired, so nobody would hear about it otherwise.
 Update Play Console's **Data safety** form before uploading (the Testeloper panel lists what to tick).
+
+**Play update check.** On a paired install the SDK asks Google Play whether a newer build of your app is offered to that phone:
+when the app opens, at most once an hour. It sends Testeloper the answer (offered or not, and the offered version code) and the
+time the app was last updated. It never shows anything and never starts an update. Without the Play Store it stays silent.
+
+- It uses `com.google.android.play:app-update:2.1.0`, which your build downloads by itself, along with the Google Play services
+  and AndroidX libraries it needs. Your project needs `android.useAndroidX=true` in `gradle.properties` (the default in new projects).
+- That library is covered by the [Play Core SDK Terms of Service](https://developer.android.com/guide/playcore#license), not by this
+  repository's license.
+- Google lists the data it handles for this check in the [Play Core data safety table](https://developer.android.com/guide/playcore/in-app-updates):
+  device metadata, application version, and the list of installed modules and asset packs. Take it into account in your Data safety form.
 
 ## Türkçe
 
@@ -29,13 +40,23 @@ Uygulamanızı Testeloper'a kaydetmeden önce ekleyin, üretime çıkmadan önce
 dependencyResolutionManagement { repositories { maven("https://jitpack.io") } }
 
 // app/build.gradle.kts
-dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.4.0") }
+dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.5.0") }
 ```
 
 Bu kadar: anahtar yok, kod yok. SDK kendiliğinden başlar. Bir tester Testeloper uygulamasından eşleştirene kadar kullanım kaydetmez;
 yalnız uygulama sürümü başına bir kez uygulamanın açıldığını, ilk ekrandan önce çökerse de çökmeyi (istisna türü, mesajı, yığın izi)
 bildirir. Böyle bir sürüm hiç eşleşemez, bu yüzden başka türlü kimsenin haberi olmazdı.
 Yüklemeden önce Play Console'daki **Veri güvenliği** formunu güncelleyin (Testeloper paneli neyin işaretleneceğini gösterir).
+
+**Play güncelleme kontrolü.** SDK, eşleşmiş kurulumda Google Play'e o telefona uygulamanızın daha yeni bir sürümünün sunulup
+sunulmadığını sorar: uygulama açılınca, en fazla saatte bir. Yanıtı (sunuluyor mu, sunulan sürüm kodu) ve uygulamanın son
+güncellenme zamanını Testeloper'a gönderir. Ekranda hiçbir şey göstermez, güncelleme başlatmaz. Play Store yoksa sessiz kalır.
+
+- `com.google.android.play:app-update:2.1.0` kütüphanesini kullanır; derlemeniz onu, gereken Google Play services ve AndroidX
+  kütüphaneleriyle birlikte kendisi indirir. `gradle.properties` içinde `android.useAndroidX=true` olmalı (yeni projelerde varsayılan).
+- Bu kütüphane bu deponun lisansına değil, [Play Core SDK Hizmet Şartları'na](https://developer.android.com/guide/playcore#license) tabidir.
+- Google'ın bu kontrolde işlediği veriler [Play Core veri güvenliği tablosunda](https://developer.android.com/guide/playcore/in-app-updates):
+  cihaz meta verileri, uygulama sürümü, yüklü modül ve varlık paketlerinin listesi. Veri güvenliği formunda bunu da hesaba katın.
 
 ## API
 
