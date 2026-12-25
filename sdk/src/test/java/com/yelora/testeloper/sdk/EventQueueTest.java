@@ -165,7 +165,7 @@ public class EventQueueTest {
             pages.add(new SessionTracker.Page("\u00f6deme sayfas\u0131 " + i, 1_000 + i, 1 + i));
             taps.add(new SessionTracker.Tap(i == 0 ? null : "\u00f6deme sayfas\u0131 " + i, "sat\u0131n al", 1 + i));
         }
-        return new SessionTracker.Session(startedAt, startedAt + 9_000, 9_000, 2, 17, pages, taps);
+        return new SessionTracker.Session(startedAt, startedAt + 9_000, 9_000, 2, 17, pages, taps, 41);
     }
 
     @Test
@@ -218,5 +218,31 @@ public class EventQueueTest {
             total += EventQueue.detailBytes(s);
         }
         assertTrue(total <= EventQueue.MAX_DETAIL_BYTES);
+    }
+
+    @Test
+    public void a_session_keeps_the_app_version_it_was_recorded_on() throws Exception {
+        File open = file();
+        SessionTracker before = new SessionTracker(2_000);
+        before.setVersionCode(41);
+        before.activityStarted("Main", 5_000, 0);
+        new OpenSessionStore(open).save(before.snapshot(4_000));
+
+        // The next process runs version 42 and only passes the recovered session on.
+        EventQueue queue = new EventQueue(file(), 200, 20, 20);
+        queue.addSession(new OpenSessionStore(open).take());
+        assertEquals(41, queue.peek().getJSONArray("sessions").getJSONObject(0).getLong("versionCode"));
+    }
+
+    @Test
+    public void a_session_stored_by_an_older_sdk_is_sent_without_a_version() throws Exception {
+        File open = file();
+        Files.write(open.toPath(), ("{\"startedAt\":\"1970-01-01T00:00:05.000Z\",\"endedAt\":\"1970-01-01T00:00:09.000Z\","
+            + "\"foregroundMs\":4000,\"screens\":1,\"touches\":0}").getBytes("UTF-8"));
+        EventQueue queue = new EventQueue(file(), 200, 20, 20);
+        queue.addSession(new OpenSessionStore(open).take());
+        JSONObject s = queue.peek().getJSONArray("sessions").getJSONObject(0);
+        assertEquals(4_000, s.getLong("foregroundMs"));
+        assertFalse(s.has("versionCode"));
     }
 }

@@ -36,12 +36,14 @@ final class SessionTracker {
         final List<Page> pages;
         /** Null when the detailed level is off. */
         final List<Tap> taps;
+        /** The app version it was recorded on; 0 when unknown (stored by an older SDK). */
+        final long versionCode;
 
         Session(long startedAt, long endedAt, long foregroundMs, int screens) {
-            this(startedAt, endedAt, foregroundMs, screens, 0, null, null);
+            this(startedAt, endedAt, foregroundMs, screens, 0, null, null, 0);
         }
 
-        Session(long startedAt, long endedAt, long foregroundMs, int screens, int touches, List<Page> pages, List<Tap> taps) {
+        Session(long startedAt, long endedAt, long foregroundMs, int screens, int touches, List<Page> pages, List<Tap> taps, long versionCode) {
             this.startedAt = startedAt;
             this.endedAt = endedAt;
             this.foregroundMs = foregroundMs;
@@ -49,6 +51,7 @@ final class SessionTracker {
             this.touches = touches;
             this.pages = pages;
             this.taps = taps;
+            this.versionCode = versionCode;
         }
     }
 
@@ -78,6 +81,7 @@ final class SessionTracker {
     }
 
     private final long gapMs;
+    private long versionCode;
     private int started;
     private boolean open;
     private long startWall;
@@ -159,6 +163,11 @@ final class SessionTracker {
     }
 
     // ---- Recording ----
+
+    /** Set once, before the first activity. An update ends the process, so it holds for every session of this one. */
+    void setVersionCode(long versionCode) {
+        this.versionCode = versionCode;
+    }
 
     /** Set once, before the first activity: whether pages and taps are recorded at all. */
     void setDetailed(boolean detailed) {
@@ -312,6 +321,6 @@ final class SessionTracker {
             tapsNow = new ArrayList<>();
             for (Tap t : taps) tapsNow.add(new Tap(t.page, t.name, t.count));
         }
-        return new Session(startWall, startWall + Math.max(0, endElapsed - startElapsed), fg, screens.size(), touches, pagesNow, tapsNow);
+        return new Session(startWall, startWall + Math.max(0, endElapsed - startElapsed), fg, screens.size(), touches, pagesNow, tapsNow, versionCode);
     }
 }

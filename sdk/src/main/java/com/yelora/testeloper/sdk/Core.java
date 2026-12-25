@@ -84,6 +84,7 @@ final class Core {
             app = application;
             boolean detailed = Config.detailedStats(application);
             TRACKER.setDetailed(detailed);
+            TRACKER.setVersionCode(versionCode());
             detailedStats = detailed;
             Crashes.install();
             application.registerActivityLifecycleCallbacks(Lifecycle.INSTANCE);

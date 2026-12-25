@@ -184,7 +184,7 @@ final class OpenSessionStore {
         try {
             JSONObject o = new JSONObject(Disk.read(file));
             s = new SessionTracker.Session(Iso.parse(o.getString("startedAt")), Iso.parse(o.getString("endedAt")), o.getLong("foregroundMs"), o.optInt("screens"),
-                o.optInt("touches"), Json.pages(o.optJSONArray("pages")), Json.taps(o.optJSONArray("taps")));
+                o.optInt("touches"), Json.pages(o.optJSONArray("pages")), Json.taps(o.optJSONArray("taps")), o.optLong("versionCode"));
         } catch (Exception ignored) {
         }
         //noinspection ResultOfMethodCallIgnored
@@ -205,6 +205,8 @@ final class Json {
                 .put("foregroundMs", s.foregroundMs)
                 .put("screens", s.screens)
                 .put("touches", s.touches);
+            // The report's own version is the one installed when it is sent, which may be a later one.
+            if (s.versionCode > 0) o.put("versionCode", s.versionCode);
             if (s.pages != null) {
                 JSONArray pages = new JSONArray();
                 for (SessionTracker.Page p : s.pages) pages.put(new JSONObject().put("name", p.name).put("ms", p.ms).put("visits", p.visits));
