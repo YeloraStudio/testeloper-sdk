@@ -30,7 +30,8 @@ package name, the install ID, the SDK version and an attestation.
 
 **After pairing, to measure that test**
 
-- Sessions: start and end times, how long the app was in front, and the number of different screens opened.
+- Sessions: start and end times, how long the app was in front, the number of different screens opened, and the number of
+  touches. Where on the screen or on what you touched is not read.
 - Crashes and errors the app reports: time, exception type, message, stack trace, the phone's available memory and whether it was
   low, whether the app was in front, and the time since the app started.
 - On Android 11 and later, when and why Android closed the app, with Android's description.
@@ -71,7 +72,8 @@ adını, kurulum kimliğini, SDK sürümünü ve bir doğrulama kaydı gönderir
 
 **Eşleştirmeden sonra, o testi ölçmek için**
 
-- Oturumlar: başlangıç ve bitiş zamanları, uygulamanın ne kadar ön planda kaldığı ve açılan farklı ekran sayısı.
+- Oturumlar: başlangıç ve bitiş zamanları, uygulamanın ne kadar ön planda kaldığı, açılan farklı ekran sayısı ve dokunma
+  sayısı. Ekranın neresine ya da neye dokunduğunuz okunmaz.
 - Çökmeler ve uygulamanın bildirdiği hatalar: zaman, istisna türü, mesaj, yığın izi, telefonun kullanılabilir belleği ve belleğin
   azalıp azalmadığı, uygulamanın ön planda olup olmadığı ve uygulama başlayalı geçen süre.
 - Android 11 ve sonrasında, Android'in uygulamayı ne zaman ve neden kapattığı, Android'in açıklamasıyla birlikte.
