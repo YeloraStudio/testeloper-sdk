@@ -7,7 +7,10 @@ import android.app.Application;
  *
  * <p>On an install that is not paired with a tester it records nothing about use. It only tells the platform, once per
  * app version, that this build opens; or, if the app crashes before its first screen, what the crash was (such a build
- * can never be paired). Everything runs on its own background thread, and it never throws into the app.
+ * can never be paired). On a paired install it records sessions, crashes and how many times the screen was touched, never
+ * where or on what. Pages and buttons are recorded only when the app's manifest sets
+ * {@code com.yelora.testeloper.DETAILED_STATS} to {@code true}; see {@link #screen(String)} and {@link #tap(String)}.
+ * On-screen text and typed text are never read. Everything runs on its own background thread, and it never throws into the app.
  */
 public final class Testeloper {
     /** Sent with every report so the platform knows which SDK build produced the data. */
@@ -27,6 +30,31 @@ public final class Testeloper {
     /** True once the Testeloper tester app paired this install with a tester's test. */
     public static boolean isPaired() {
         return Core.isPaired();
+    }
+
+    /**
+     * Says which page the user is on now, for apps that change pages inside one activity (Flutter, React Native, Unity,
+     * Compose, fragments). Activities are pages by themselves, named after their class; the name given here replaces that
+     * of the activity in front and is used again when the user returns to it. The same name twice in a row is one visit.
+     *
+     * <p>Does nothing unless the manifest sets {@code com.yelora.testeloper.DETAILED_STATS} to {@code true} and this
+     * install is paired. Any thread; never throws. To check the calls without pairing, run
+     * {@code adb shell setprop log.tag.Testeloper DEBUG} and watch logcat.
+     *
+     * @param name a fixed name you choose, 1 to 40 characters: letters, digits, space, underscore, dot, hyphen, slash.
+     *             Any other name is ignored. Never pass anything about the user.
+     */
+    public static void screen(String name) {
+        Core.screen(name);
+    }
+
+    /**
+     * Says the user pressed a button. Presses are counted per page and name. Same conditions as {@link #screen(String)}.
+     *
+     * @param name a fixed name you choose, under the same rule as in {@link #screen(String)}
+     */
+    public static void tap(String name) {
+        Core.tap(name);
     }
 
     /**

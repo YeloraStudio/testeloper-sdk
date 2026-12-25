@@ -3,6 +3,8 @@
   Nothing to configure: the platform recognises the app by its package name.
   Optional:
     com.yelora.testeloper.AUTO_INIT = false   start it yourself with Testeloper.init(application)
+    com.yelora.testeloper.DETAILED_STATS = true
+                                              also record pages, and the buttons named with Testeloper.tap(name)
     com.yelora.testeloper.API_URL             another API (development)
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">

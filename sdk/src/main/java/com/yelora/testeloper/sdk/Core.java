@@ -19,6 +19,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -56,6 +57,13 @@ final class Core {
     private static final PlayUpdate PLAY_UPDATE = new PlayUpdate();
     private static boolean started;
     private static volatile boolean paired;
+    /** A tester is being paired and the tracker still holds the use from before: nothing of it may be saved or sent. */
+    private static volatile boolean earlierUse;
+    /**
+     * Counts the pairings made in this process; written on the worker. Work handed to the worker notes it first, before
+     * looking at {@link #earlierUse}, and is dropped when a new pairing overtook it.
+     */
+    private static volatile int pairing;
     private static volatile boolean loaded;
     private static volatile boolean sentOnce;
     private static volatile int retryAttempt;
@@ -63,6 +71,10 @@ final class Core {
     private static volatile boolean opened;
     /** SystemClock.elapsedRealtime when the SDK started in this process; errors report the time since. */
     private static volatile long startElapsed;
+    /** Whether the app asked for pages and taps; null until the SDK started and read it. */
+    private static volatile Boolean detailedStats;
+    private static final AtomicBoolean WARNED_OFF = new AtomicBoolean();
+    private static final AtomicBoolean WARNED_NAME = new AtomicBoolean();
 
     private Core() {
     }
@@ -77,6 +89,10 @@ final class Core {
             started = true;
             startElapsed = SystemClock.elapsedRealtime();
             app = application;
+            boolean detailed = Config.detailedStats(application);
+            TRACKER.setDetailed(detailed);
+            TRACKER.setVersionCode(versionCode());
+            detailedStats = detailed;
             Crashes.install();
             application.registerActivityLifecycleCallbacks(Lifecycle.INSTANCE);
             run(new Runnable() {
@@ -104,7 +120,7 @@ final class Core {
         sendStartCrash();
         if (prefs.getString("token", null) != null) {
             recoverPreviousProcess();
-            becamePaired();
+            becamePaired(false);
         }
     }
 
@@ -134,7 +150,11 @@ final class Core {
         });
     }
 
-    /** Worker thread. Asks Google Play whether it offers this phone a newer build, at most once an hour; the answer is uploaded when it comes. */
+    /**
+     * Worker thread. Asks Google Play whether it offers this phone a newer build; the answer is uploaded when it comes.
+     * Asks once per process, then again on a later open when the last ask is over an hour old or gave no usable answer.
+     * A new pairing asks again too.
+     */
     private static void askPlay() {
         if (!paired || !opened || !PLAY_UPDATE.startAsking(SystemClock.elapsedRealtime())) return;
         PlayUpdate.ask(app, versionCode(), new PlayUpdate.Callback() {
@@ -169,7 +189,8 @@ final class Core {
             JSONObject body = new JSONObject()
                 .put("packageName", app.getPackageName())
                 .put("sdkVersion", Testeloper.VERSION)
-                .put("appVersionCode", Math.max(1, version));
+                .put("appVersionCode", Math.max(1, version))
+                .put("detailedStats", Boolean.TRUE.equals(detailedStats));
             Http.Response challenge = http.post("/api/v1/sdk/pair/challenge", new JSONObject().put("packageName", app.getPackageName()), null, null);
             String value = challenge.ok() && challenge.body != null ? challenge.body.optString("challenge", "") : "";
             List<String> chain = value.isEmpty() ? null : InstallKey.presence(Base64.decode(value, Base64.NO_WRAP));
@@ -287,12 +308,12 @@ final class Core {
         }
     }
 
-    private static void becamePaired() {
+    private static void becamePaired(final boolean now) {
         paired = true;
         MAIN.post(new Runnable() {
             @Override
             public void run() {
-                Lifecycle.INSTANCE.onPaired();
+                Lifecycle.INSTANCE.onPaired(now);
             }
         });
         // Paired while the app was already open; otherwise appOpened asks.
@@ -319,7 +340,7 @@ final class Core {
                 }
                 if (ok) {
                     PLAY_UPDATE.reset();
-                    becamePaired();
+                    becamePaired(true);
                 }
                 final boolean result = ok;
                 MAIN.post(new Runnable() {
@@ -354,7 +375,13 @@ final class Core {
         }
         boolean signed = chain != null && !"none".equals(response.body.optString("attestation", "none"));
         if (!signed) InstallKey.delete();
-        // Exits before pairing belong to nobody's test: count from now. Committed before reporting anything.
+        // Whatever came before this pairing must not go out under it: count from now. Dropped only once the new token is
+        // here, so a failed attempt loses nothing, and before it is stored, so a death in between cannot send it either.
+        queue().clear();
+        openSession().clear();
+        earlierUse = true;
+        pairing++;
+        // Committed before reporting anything.
         prefs().edit()
             .putString("token", token)
             .putLong("pairedAt", System.currentTimeMillis())
@@ -370,18 +397,31 @@ final class Core {
         prefs().edit().remove("token").remove("signed").apply();
         InstallKey.delete();
         paired = false;
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                TRACKER.recordingStopped();
+            }
+        });
     }
 
     // ---- Sessions, crashes, errors ----
 
+    /** Main thread, once the tracker started over. */
+    static void earlierUseDropped() {
+        earlierUse = false;
+    }
+
     /** Main thread: saves the open session so a sudden death loses at most CHECKPOINT_MS. */
     static void checkpoint() {
-        if (!paired) return;
+        final int now = pairing;
+        if (!paired || earlierUse) return;
         final SessionTracker.Session snapshot = TRACKER.snapshot(SystemClock.elapsedRealtime());
         if (snapshot == null) return;
         run(new Runnable() {
             @Override
             public void run() {
+                if (now != pairing) return;
                 try {
                     openSession().save(snapshot);
                 } catch (Throwable t) {
@@ -409,10 +449,12 @@ final class Core {
 
     /** Main thread, with a finished session. Queued first, then the checkpoint dropped: a death in between only means a resend. */
     static void sessionFinished(final SessionTracker.Session session) {
-        if (!paired || session == null) return;
+        final int now = pairing;
+        if (!paired || earlierUse || session == null) return;
         run(new Runnable() {
             @Override
             public void run() {
+                if (now != pairing) return;
                 try {
                     queue().addSession(session);
                     openSession().clear();
@@ -441,7 +483,7 @@ final class Core {
             if (!paired && (app == null || prefs().getString("token", null) == null)) return;
             Crashes.State state = state();
             queue().addCrash(System.currentTimeMillis(), error.getClass().getName(), String.valueOf(error.getMessage()), Log.getStackTraceString(error), true, state);
-            SessionTracker.Session snapshot = TRACKER.snapshot(SystemClock.elapsedRealtime());
+            SessionTracker.Session snapshot = earlierUse ? null : TRACKER.snapshot(SystemClock.elapsedRealtime());
             if (snapshot != null) openSession().save(snapshot);
         } catch (Throwable ignored) {
             // Never stand between the app and its own crash handling.
@@ -473,12 +515,14 @@ final class Core {
     }
 
     static void reportError(final String type, final String message, final String stack, final boolean fatal) {
+        final int now = pairing;
         if (!paired) return;
         final long at = System.currentTimeMillis();
         final Crashes.State state = state();
         run(new Runnable() {
             @Override
             public void run() {
+                if (now != pairing) return;
                 try {
                     queue().addCrash(at, type, message, stack, fatal, state);
                 } catch (Throwable t) {
@@ -487,6 +531,51 @@ final class Core {
                 flush();
             }
         });
+    }
+
+    // ---- Pages and taps ----
+
+    static void screen(String name) {
+        named(name, true);
+    }
+
+    static void tap(String name) {
+        named(name, false);
+    }
+
+    /**
+     * Any thread. Always posted, never run in place: a call from onCreate then lands after the activity has started and
+     * names that activity's page. The page is passed on even while unpaired, only to know where recording starts.
+     */
+    private static void named(String raw, final boolean page) {
+        try {
+            final long at = SystemClock.elapsedRealtime();
+            Boolean detailed = detailedStats;
+            if (detailed == null) return;
+            if (!detailed) {
+                if (WARNED_OFF.compareAndSet(false, true)) Log.w(TAG, "screen() and tap() do nothing: " + Config.DETAILED_STATS + " is not true in the manifest");
+                return;
+            }
+            final String name = Names.clean(raw);
+            if (name == null) {
+                // The name itself stays out of the log: it may be something personal.
+                if (WARNED_NAME.compareAndSet(false, true)) Log.w(TAG, "Name ignored in " + (page ? "screen()" : "tap()") + ": use 1-40 letters, digits, spaces or _ . - /");
+                return;
+            }
+            if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, (page ? "screen " : "tap ") + name + (paired ? "" : " (not paired: not recorded)"));
+            MAIN.post(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        if (page) TRACKER.screen(name, at);
+                        else if (paired) TRACKER.tap(name);
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Ignored: " + t);
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
     }
 
     // ---- Upload ----
@@ -525,45 +614,43 @@ final class Core {
         }
     }
 
-    /** True when everything queued was delivered (or deliberately dropped). */
+    /** False when it is worth trying again soon. */
     private static boolean upload() throws Exception {
-        String token = prefs().getString("token", null);
+        final String token = prefs().getString("token", null);
         if (token == null || http == null) return true;
-        JSONObject q = queue().peek();
-        PlayUpdate.Answer update = PLAY_UPDATE.pending(SystemClock.elapsedRealtime());
         // The first upload of each process carries the install time even with nothing queued.
-        if (!PlayUpdate.uploadDue(EventQueue.isEmpty(q), sentOnce, update)) return true;
-        JSONArray sessions = q.getJSONArray(EventQueue.SESSIONS);
-        JSONArray crashes = q.getJSONArray(EventQueue.CRASHES);
-        JSONArray exits = q.getJSONArray(EventQueue.EXITS);
+        if (!PlayUpdate.uploadDue(EventQueue.isEmpty(queue().peek()), sentOnce, PLAY_UPDATE.pending(SystemClock.elapsedRealtime()))) return true;
+        int code = UploadPart.sendAll(queue(), new UploadPart.Sender() {
+            @Override
+            public int send(UploadPart part) throws Exception {
+                return upload(part, token);
+            }
+        });
+        if (code == 401) {
+            revoked();
+            return true;
+        }
+        return UploadPart.settled(code);
+    }
+
+    private static int upload(UploadPart part, String token) throws Exception {
+        PlayUpdate.Answer update = PLAY_UPDATE.pending(SystemClock.elapsedRealtime());
         PackageInfo installed = packageInfo();
         JSONObject body = new JSONObject()
             .put("firstInstallAt", installed == null ? JSONObject.NULL : Iso.format(installed.firstInstallTime))
             .put("lastUpdatedAt", installed == null ? JSONObject.NULL : Iso.format(installed.lastUpdateTime))
             .put("versionCode", versionCode())
             .put("sdkVersion", Testeloper.VERSION)
-            .put("sessions", sessions)
-            .put("crashes", crashes)
-            .put("exits", exits);
+            .put("sessions", part.sessions)
+            .put("crashes", part.crashes)
+            .put("exits", part.exits);
         // Left out while unknown.
         if (update != null) body.put("playUpdate", update.json());
         Http.Response response = http.post("/api/v1/sdk/events", body, token, SIGNER);
-        if (response.code == 401) {
-            revoked();
-            return true;
-        }
-        if (!response.ok()) {
-            Log.w(TAG, "Upload refused: HTTP " + response.code);
-            // A report the server refuses as malformed will not get better; anything else is retried later.
-            if (response.code != 400) return false;
-            queue().acknowledge(sessions.length(), crashes.length(), exits.length());
-            PLAY_UPDATE.delivered();
-            return true;
-        }
-        queue().acknowledge(sessions.length(), crashes.length(), exits.length());
-        PLAY_UPDATE.delivered();
-        sentOnce = true;
-        return true;
+        if (response.ok()) sentOnce = true;
+        else if (response.code != 401) Log.w(TAG, "Upload refused: HTTP " + response.code);
+        if (response.ok() || response.code == 400) PLAY_UPDATE.delivered();
+        return response.code;
     }
 
     /**
