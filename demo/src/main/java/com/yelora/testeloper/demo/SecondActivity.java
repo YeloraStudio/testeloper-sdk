@@ -11,7 +11,7 @@ public class SecondActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         TextView text = new TextView(this);
-        text.setText("İkinci ekran");
+        text.setText("Second screen");
         text.setTextSize(20);
         text.setTextColor(0xFF1A237E);
         int pad = (int) (24 * getResources().getDisplayMetrics().density);
@@ -21,6 +21,6 @@ public class SecondActivity extends Activity {
         root.addView(text);
         setContentView(root);
         // Used instead of the class name, when the build records pages.
-        Testeloper.screen("ikinci_ekran");
+        Testeloper.screen("second_screen");
     }
 }

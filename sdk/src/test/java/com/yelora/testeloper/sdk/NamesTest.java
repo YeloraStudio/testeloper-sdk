@@ -10,7 +10,7 @@ public class NamesTest {
 
     @Test
     public void letters_of_any_language_digits_and_a_few_marks_are_accepted() {
-        for (String name : new String[] {"odeme", "\u00d6deme sayfas\u0131", "\u0130\u011e\u00dc\u015e\u00c7\u0131\u011f\u00fc\u015f\u00e7", "shop/cart_2.item-1", "\u8cfc\u5165", "a", FORTY}) {
+        for (String name : new String[] {"payment", "\u00c9tape de paiement", "\u0141\u00f3d\u017a \u00d1\u00df\u03a9\u0416", "shop/cart_2.item-1", "\u8cfc\u5165", "a", FORTY}) {
             assertEquals(name, Names.clean(name));
         }
     }
