@@ -180,7 +180,9 @@ Pages: `TesteloperPages(navController)` next to the `NavHost`.
 
 ## Flutter
 
-`lib/app_button.dart`. Use the button widget your app uses now in place of `ElevatedButton`.
+`lib/app_button.dart`. Use the button widget your app uses now in place of `ElevatedButton`. Import Material from where
+your app does: if it already uses `package:material_ui/material_ui.dart` (newer Flutter versions), replace the first import
+with that.
 
 ```dart
 import 'package:flutter/material.dart';
