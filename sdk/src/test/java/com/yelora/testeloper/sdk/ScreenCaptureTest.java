@@ -1,6 +1,7 @@
 package com.yelora.testeloper.sdk;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -74,5 +75,33 @@ public class ScreenCaptureTest {
         assertEquals(1280, Math.round(2400 * ScreenCapture.scale(2400, 1080)));
         assertEquals(1f, ScreenCapture.scale(720, 1280), 0);
         assertEquals(1f, ScreenCapture.scale(320, 480), 0);
+    }
+
+    @Test
+    public void a_surface_behind_the_window_is_drawn_below_the_views_over_it() {
+        assertEquals(ScreenCapture.BELOW, ScreenCapture.layer(true, false));
+        // A see-through layout over a game covers it and leaves the hole.
+        assertEquals(ScreenCapture.BELOW, ScreenCapture.layer(true, true));
+    }
+
+    @Test
+    public void a_surface_whose_hole_was_filled_by_a_covering_view_stays_out() {
+        assertEquals(ScreenCapture.HIDDEN, ScreenCapture.layer(false, true));
+    }
+
+    @Test
+    public void a_surface_without_a_hole_and_a_cover_lies_on_top() {
+        assertEquals(ScreenCapture.ABOVE, ScreenCapture.layer(false, false));
+    }
+
+    @Test
+    public void only_a_view_over_the_whole_surface_covers_it() {
+        int[] surface = {0, 100, 1080, 2000};
+        assertTrue(ScreenCapture.covers(surface, surface));
+        assertTrue(ScreenCapture.covers(new int[] {0, 0, 1080, 2400}, surface));
+        assertFalse(ScreenCapture.covers(new int[] {1, 0, 1080, 2400}, surface));
+        assertFalse(ScreenCapture.covers(new int[] {0, 101, 1080, 2400}, surface));
+        assertFalse(ScreenCapture.covers(new int[] {0, 0, 1079, 2400}, surface));
+        assertFalse(ScreenCapture.covers(new int[] {0, 0, 1080, 1999}, surface));
     }
 }

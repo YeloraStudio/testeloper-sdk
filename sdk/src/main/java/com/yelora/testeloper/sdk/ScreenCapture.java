@@ -182,6 +182,8 @@ final class ScreenCapture {
         private final List<SurfaceView> surfaces = new ArrayList<>();
         /** Where each of them is in the picture. */
         private final List<Rect> places = new ArrayList<>();
+        /** Whether a view drawn later lies over all of it. */
+        private final List<Boolean> covered = new ArrayList<>();
 
         private Copy(ScreenCapture capture, Bitmap picture, Handler handler) {
             this.capture = capture;
@@ -210,10 +212,36 @@ final class ScreenCapture {
                 int top = Math.round(at[1] * scale);
                 surfaces.add((SurfaceView) view);
                 places.add(new Rect(left, top, left + size(view.getWidth(), scale), top + size(view.getHeight(), scale)));
+                covered.add(false);
             }
             if (!(view instanceof ViewGroup)) return;
             ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) collect(group.getChildAt(i), scale);
+            for (int i = 0; i < group.getChildCount(); i++) {
+                int first = surfaces.size();
+                collect(group.getChildAt(i), scale);
+                for (int s = first; s < surfaces.size(); s++) {
+                    if (!covered.get(s)) covered.set(s, coveredBySibling(group, i, surfaces.get(s)));
+                }
+            }
+        }
+
+        /** Whether a view drawn after this child, which is the surface or holds it, lies over the whole surface. */
+        private static boolean coveredBySibling(ViewGroup group, int child, View surface) {
+            float z = group.getChildAt(child).getZ();
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View other = group.getChildAt(i);
+                if (i == child || other.getVisibility() != View.VISIBLE) continue;
+                boolean later = other.getZ() > z || (other.getZ() == z && i > child);
+                if (later && covers(edges(other), edges(surface))) return true;
+            }
+            return false;
+        }
+
+        /** Left, top, right and bottom in the window, not scaled: rounding could move an edge. */
+        private static int[] edges(View view) {
+            int[] at = new int[2];
+            view.getLocationInWindow(at);
+            return new int[] {at[0], at[1], at[0] + view.getWidth(), at[1] + view.getHeight()};
         }
 
         private void window(Window window) {
@@ -243,6 +271,11 @@ final class ScreenCapture {
             }
             Bitmap created = null;
             try {
+                final int layer = layer(hasHole(places.get(i)), covered.get(i));
+                if (layer == HIDDEN) {
+                    surface(i - 1);
+                    return;
+                }
                 final Bitmap part = Bitmap.createBitmap(places.get(i).width(), places.get(i).height(), Bitmap.Config.ARGB_8888);
                 created = part;
                 PixelCopy.request(surfaces.get(i), part, new PixelCopy.OnPixelCopyFinishedListener() {
@@ -250,7 +283,7 @@ final class ScreenCapture {
                     public void onPixelCopyFinished(int result) {
                         try {
                             // A secure surface gives an error and stays out.
-                            if (result == PixelCopy.SUCCESS) draw(part, places.get(i));
+                            if (result == PixelCopy.SUCCESS) draw(part, places.get(i), layer);
                         } catch (Throwable ignored) {
                         }
                         part.recycle();
@@ -263,13 +296,9 @@ final class ScreenCapture {
             }
         }
 
-        /**
-         * A surface normally lies behind the window, which has a hole there: drawn below, so that the app's own views over
-         * it stay visible. Without a hole the surface lies on top.
-         */
-        private void draw(Bitmap part, Rect place) {
+        private void draw(Bitmap part, Rect place, int layer) {
             Paint paint = null;
-            if (hasHole(place)) {
+            if (layer == BELOW) {
                 paint = new Paint();
                 paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OVER));
             }
@@ -289,6 +318,24 @@ final class ScreenCapture {
             }
             return false;
         }
+    }
+
+    static final int HIDDEN = 0;
+    static final int BELOW = 1;
+    static final int ABOVE = 2;
+
+    /**
+     * Where a surface goes in the picture. It normally lies behind the window, which has a hole there: drawn below, so
+     * that the app's own views over it stay visible. Without a hole, views that cover it have filled the hole (Flutter
+     * keeps its paused surface under a page with a platform view), or the surface lies on top of the window.
+     */
+    static int layer(boolean hole, boolean covered) {
+        return hole ? BELOW : covered ? HIDDEN : ABOVE;
+    }
+
+    /** Whether the first rectangle holds all of the second. Left, top, right, bottom. */
+    static boolean covers(int[] over, int[] under) {
+        return over[0] <= under[0] && over[1] <= under[1] && over[2] >= under[2] && over[3] >= under[3];
     }
 
     // ---- Size ----

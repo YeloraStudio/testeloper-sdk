@@ -457,6 +457,8 @@ final class Core {
         } catch (Throwable t) {
             Log.w(TAG, "Ignored: " + t);
         }
+        // Whichever upload was refused: the report the tester just sent will not go out any more.
+        tellTester(ReportTexts.FAILED);
         MAIN.post(new Runnable() {
             @Override
             public void run() {
@@ -693,9 +695,15 @@ final class Core {
     }
 
     /** Worker thread. Says how the report just sent went, if this is the one. */
-    private static void tellTester(String clientId, final String text) {
+    private static void tellTester(String clientId, String text) {
+        Reporter.Answer answer = awaited;
+        if (answer != null && answer.clientId.equals(clientId)) tellTester(text);
+    }
+
+    /** Worker thread. Says how the report just sent went, if one is still waited for. */
+    private static void tellTester(final String text) {
         final Reporter.Answer answer = awaited;
-        if (answer == null || !answer.clientId.equals(clientId)) return;
+        if (answer == null) return;
         awaited = null;
         MAIN.post(new Runnable() {
             @Override
@@ -961,7 +969,6 @@ final class Core {
                 tellTester(id, ReportTexts.FAILED);
             } else if (next == BugReportQueue.Next.REVOKED) {
                 revoked();
-                tellTester(id, ReportTexts.FAILED);
                 return true;
             } else if (next == BugReportQueue.Next.NEXT_START) {
                 reportsUnknown = true;
