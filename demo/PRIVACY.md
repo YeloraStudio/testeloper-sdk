@@ -36,10 +36,15 @@ package name, the install ID, the SDK version and an attestation.
 - Crashes and errors the app reports: time, exception type, message, stack trace, the phone's available memory and whether it was
   low, whether the app was in front, the time since the app started, the app version, the thread's name, and the last steps before
   it: when the app was started, opened or left, the names of the app screens opened, the number of touches, low memory and earlier
-  errors. The steps are kept on the phone and sent only with a crash or an error.
+  errors. The steps are kept on the phone and sent only with a crash, an error or a bug report.
 - On Android 11 and later, when and why Android closed the app, with Android's description.
 - When the app was first installed and last updated, its version code and the SDK version.
 - Whether Google Play offers your phone a newer version of the app, and that version's code. The SDK asks Google Play for this;
   what Google handles is described at https://developer.android.com/guide/playcore/in-app-updates.
+- Bug reports, only when you send one (shake the phone or press "Report a bug"): the text you write, the time, the app and SDK
+  versions, the phone's available memory, the time since the app started, the last steps listed above and, only if you tick the
+  box, a picture of the app's screen. The developer of the app sees the report. A picture you do not send is deleted when the
+  report screen closes. Without a connection up to 5 reports wait on the phone. While the app is in front, the SDK reads the
+  phone's motion sensor to notice the shaking; nothing it measures is stored or sent.
 
 Contact: https://github.com/YeloraStudio/testeloper-sdk/issues

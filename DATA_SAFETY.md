@@ -32,4 +32,23 @@ After the test: once you have removed the SDK and no build with the SDK is left 
 
 ## To add at the detailed level
 
-> It also records which pages were opened, in which order and for how long, and how many times named buttons were pressed; the steps before an error then also contain these pages and buttons. Text on the screen or typed text, screenshots and touch positions are not collected.
+> It also records which pages were opened, in which order and for how long, and how many times named buttons were pressed; the steps before an error then also contain these pages and buttons. Text on the screen, text typed into the app and touch positions are not collected.
+
+## Bug reports from testers
+
+Only when you turn on `SHAKE_TO_REPORT` or call `Testeloper.reportBug()` ([README](README.md#bug-reports-from-testers-optional)).
+If you use neither, nothing here applies: the form and the privacy policy stay as described above, and no screenshot is ever taken.
+
+Add to the form steps above:
+
+1. Tick one more type under App activity: "Other user-generated content" (the text the tester writes).
+2. For it: choose "Collected", do not choose "Shared". It is not processed ephemerally. Users can choose whether this data is
+   collected. Purpose: "App functionality" and "Analytics". It is encrypted in transit.
+3. The picture of the app's screen belongs to "App interactions", which Google defines as including "screenshots taken". You have
+   ticked that type already. The picture is optional: it is sent only when the tester ticks the box for it.
+
+The SDK never makes screen recordings, so do not tick "Videos" for it.
+
+Add to the privacy policy:
+
+> Testers who paired the app can send a bug report from inside it. The report contains the text they write, the app version, the phone's memory state, the last steps in the app and, only if they choose to attach it, a picture of the app's screen. It is sent to Testeloper over an encrypted connection and shown to the developer of the app. Sending a report is optional.

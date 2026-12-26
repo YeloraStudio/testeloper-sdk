@@ -9,6 +9,8 @@
         <meta-data android:name="com.yelora.testeloper.API_URL" android:value="${testeloperApiUrl}" />
         <!-- Pages and named buttons; off unless the build turns it on (testeloperDetailedStats=true). -->
         <meta-data android:name="com.yelora.testeloper.DETAILED_STATS" android:value="${testeloperDetailedStats}" />
+        <!-- Shaking the phone opens the bug report screen. -->
+        <meta-data android:name="com.yelora.testeloper.SHAKE_TO_REPORT" android:value="true" />
 
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>

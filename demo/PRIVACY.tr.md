@@ -38,10 +38,15 @@ adını, kurulum kimliğini, SDK sürümünü ve bir doğrulama kaydı gönderir
 - Çökmeler ve uygulamanın bildirdiği hatalar: zaman, istisna türü, mesaj, yığın izi, telefonun kullanılabilir belleği ve belleğin
   azalıp azalmadığı, uygulamanın ön planda olup olmadığı, uygulama başlayalı geçen süre, uygulama sürümü, iş parçacığının
   adı ve öncesindeki son adımlar: uygulamanın başlaması, açılması ve arka plana alınması, açılan uygulama ekranlarının adları,
-  dokunma sayısı, belleğin azalması ve önceki hatalar. Adımlar telefonda tutulur, yalnız bir çökme ya da hatayla gönderilir.
+  dokunma sayısı, belleğin azalması ve önceki hatalar. Adımlar telefonda tutulur, yalnız bir çökme, hata ya da hata bildirimiyle gönderilir.
 - Android 11 ve sonrasında, Android'in uygulamayı ne zaman ve neden kapattığı, Android'in açıklamasıyla birlikte.
 - Uygulamanın ilk kurulma ve son güncellenme zamanı, sürüm kodu ve SDK sürümü.
 - Google Play'in telefonunuza uygulamanın daha yeni bir sürümünü sunup sunmadığı ve o sürümün kodu. SDK bunu Google Play'e sorar;
   Google'ın işlediği veriler: https://developer.android.com/guide/playcore/in-app-updates.
+- Hata bildirimleri, yalnız siz gönderirseniz (telefonu sallayarak ya da "Report a bug" düğmesiyle): yazdığınız metin, zaman,
+  uygulama ve SDK sürümü, telefonun kullanılabilir belleği, uygulama başlayalı geçen süre, yukarıda sayılan son adımlar ve yalnız
+  kutuyu işaretlerseniz uygulama ekranının görüntüsü. Bildirimi uygulamanın geliştiricisi görür. Göndermediğiniz görüntü bildirim
+  ekranı kapanınca silinir. Bağlantı yoksa en fazla 5 bildirim telefonda bekler. SDK, sallamayı fark etmek için uygulama öndeyken
+  telefonun hareket algılayıcısını okur; ölçtüğü hiçbir şey saklanmaz ve gönderilmez.
 
 İletişim: https://github.com/YeloraStudio/testeloper-sdk/issues

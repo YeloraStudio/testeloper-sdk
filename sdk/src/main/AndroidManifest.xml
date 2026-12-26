@@ -5,6 +5,9 @@
     com.yelora.testeloper.AUTO_INIT = false   start it yourself with Testeloper.init(application)
     com.yelora.testeloper.DETAILED_STATS = true
                                               also record pages, and the buttons named with Testeloper.tap(name)
+    com.yelora.testeloper.SHAKE_TO_REPORT = true
+                                              shaking the phone opens the bug report screen (off by default; leave it
+                                              off in games that use shaking and call Testeloper.reportBug() instead)
     com.yelora.testeloper.API_URL             another API (development)
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -35,5 +38,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- The bug report screen, a dialog over the app. Opened only by the SDK, on a paired install. -->
+        <activity
+            android:name="com.yelora.testeloper.sdk.ReportActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.Light.Dialog.NoActionBar"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

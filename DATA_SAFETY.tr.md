@@ -32,4 +32,24 @@ Testten sonra: SDK'yı kaldırıp SDK'lı sürüm hiçbir kanalda kalmayınca fo
 
 ## Ayrıntılı düzeyde eklenecek
 
-> Ayrıca hangi sayfaların hangi sırayla ve ne kadar süre açıldığı ile adlandırılmış düğmelere kaç kez basıldığı kaydedilir; hatadan önceki adımlarda bu sayfalar ve düğmeler de yer alır. Ekrandaki ya da yazılan metinler, ekran görüntüsü ve dokunma konumu toplanmaz.
+> Ayrıca hangi sayfaların hangi sırayla ve ne kadar süre açıldığı ile adlandırılmış düğmelere kaç kez basıldığı kaydedilir; hatadan önceki adımlarda bu sayfalar ve düğmeler de yer alır. Ekrandaki metinler, uygulamaya yazılan metinler ve dokunma konumu toplanmaz.
+
+## Testerlardan hata bildirimi
+
+Yalnız `SHAKE_TO_REPORT` ayarını açarsanız ya da `Testeloper.reportBug()` çağırırsanız geçerlidir
+([README](README.tr.md#testerlardan-hata-bildirimi-isteğe-bağlı)). İkisini de kullanmıyorsanız bu bölüm sizi ilgilendirmez: form ve
+gizlilik politikası yukarıda anlatıldığı gibi kalır, ekran görüntüsü hiç alınmaz.
+
+Yukarıdaki form adımlarına ekleyin:
+
+1. Uygulama etkinliği altında bir tür daha işaretleyin: "Kullanıcı tarafından oluşturulan diğer içerikler" (testerın yazdığı metin).
+2. Bu tür için: "Toplanıyor" seçin, "Paylaşılıyor" seçmeyin. Geçici olarak işlenmiyor. "Kullanıcılar bu verinin toplanıp
+   toplanmayacağını seçebilir" yanıtını verin. Amaç: "Uygulama işlevselliği" ve "Analiz". Aktarımda şifrelenir.
+3. Uygulama ekranının görüntüsü "Uygulama işlemleri" türüne girer; Google bu türün tanımında ekran görüntülerini de sayar. Bu türü
+   zaten işaretlediniz. Görüntü isteğe bağlıdır: yalnız tester kutuyu işaretlerse gönderilir.
+
+SDK hiçbir zaman ekran kaydı almaz; bu yüzden onun için "Videolar" türünü işaretlemeyin.
+
+Gizlilik politikasına ekleyin:
+
+> Uygulamayı eşleştiren testerlar uygulamanın içinden hata bildirimi gönderebilir. Bildirimde yazdıkları metin, uygulama sürümü, telefonun bellek durumu, uygulamadaki son adımlar ve yalnız eklemeyi seçerlerse uygulama ekranının görüntüsü bulunur. Bildirim şifreli bağlantıyla Testeloper'a gönderilir ve uygulamanın geliştiricisine gösterilir. Bildirim göndermek isteğe bağlıdır.

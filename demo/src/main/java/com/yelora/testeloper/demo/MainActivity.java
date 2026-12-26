@@ -6,10 +6,12 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import com.yelora.testeloper.sdk.Testeloper;
+import java.net.UnknownHostException;
 
-/** A screen to try the SDK: its state, a second screen, a handled error and a real crash. */
+/** A screen to try the SDK: its state, a second screen, a bug report, a handled error and real crashes. */
 public class MainActivity extends Activity {
     private TextView status;
 
@@ -40,6 +42,12 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(MainActivity.this, SecondActivity.class));
             }
         }));
+        layout.addView(button("Report a bug", new Runnable() {
+            @Override
+            public void run() {
+                Testeloper.reportBug();
+            }
+        }));
         layout.addView(button("Report a handled error", new Runnable() {
             @Override
             public void run() {
@@ -52,10 +60,19 @@ public class MainActivity extends Activity {
                 throw new IllegalStateException("Demo crash");
             }
         }));
+        // Android's own Log.getStackTraceString returns nothing for this one.
+        layout.addView(button("Crash without a connection", new Runnable() {
+            @Override
+            public void run() {
+                throw new IllegalStateException("Demo crash", new UnknownHostException("api.example.com"));
+            }
+        }));
         // Android 15+ draws apps edge to edge: the frame takes the system bar insets, the layout keeps its own padding.
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
         root.setFitsSystemWindows(true);
-        root.addView(layout);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(layout);
+        root.addView(scroll);
         setContentView(root);
     }
 
