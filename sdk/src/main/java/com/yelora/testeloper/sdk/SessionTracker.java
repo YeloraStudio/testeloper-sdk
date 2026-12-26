@@ -211,14 +211,21 @@ final class SessionTracker {
 
     /**
      * A finger went down. The same gesture can arrive through two wrapped callbacks; it is recognised by its down time.
+     * Returns whether it counted.
      */
-    void touched(long downTime) {
-        if (!open || downTime == lastDownTime) return;
+    boolean touched(long downTime) {
+        if (!open || downTime == lastDownTime) return false;
         lastDownTime = downTime;
         touches++;
+        return true;
     }
 
     // ---- Pages and taps ----
+
+    /** The page in front, or the last one while in the background; null when the detailed level is off. */
+    String page() {
+        return page;
+    }
 
     /** An activity started or came back to the front. The page is the name the app last gave it, else {@code autoName}. */
     void activityShown(Object activity, String screen, String autoName, long elapsed) {

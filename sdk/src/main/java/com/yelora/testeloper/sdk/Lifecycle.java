@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Application;
 import android.os.Bundle;
 import android.os.SystemClock;
+import java.lang.ref.WeakReference;
 
 /**
  * Turns activity callbacks into sessions. Until pairing it only counts starts and stops in memory, and
@@ -18,6 +19,13 @@ final class Lifecycle implements Application.ActivityLifecycleCallbacks {
 
     /** Main thread only. */
     private boolean firstScreenSeen;
+    /** Main thread only: the activity in front and its name, known while unpaired too so that the steps can start with it. */
+    private WeakReference<Activity> front = new WeakReference<>(null);
+    private String frontName;
+    /** Main thread only: what the steps last said, that the app is in front or not. */
+    private boolean saidInFront;
+    /** Main thread only: wall clock when the last activity stopped. */
+    private long leftAt;
 
     private Lifecycle() {
     }
@@ -28,16 +36,39 @@ final class Lifecycle implements Application.ActivityLifecycleCallbacks {
         try {
             boolean cameToFront = !Core.TRACKER.inForeground();
             SessionTracker.Session finished = Core.TRACKER.activityStarted(activity.getClass().getName(), System.currentTimeMillis(), SystemClock.elapsedRealtime());
-            if (finished != null) Core.sessionFinished(finished);
-            shown(activity);
+            if (finished != null) {
+                Core.sessionFinished(finished);
+                wentToBackground();
+            }
+            // Still true after a quick hop between activities.
+            if (!saidInFront && Core.recordsSteps()) {
+                saidInFront = true;
+                Core.step(Trail.FOREGROUND, null);
+            }
+            shown(activity, true);
             if (Core.isPaired()) Core.startCheckpoints();
             if (cameToFront) Core.appShown();
         } catch (Throwable ignored) {
         }
     }
 
-    private static void shown(Activity activity) {
-        Core.TRACKER.activityShown(activity, activity.getClass().getName(), Names.page(activity.getClass().getSimpleName()), SystemClock.elapsedRealtime());
+    /** @param started false when it was only resumed: a step then only if another activity was in front until now. */
+    private void shown(Activity activity, boolean started) {
+        String name = Names.page(activity.getClass().getSimpleName());
+        Core.TRACKER.activityShown(activity, activity.getClass().getName(), name, SystemClock.elapsedRealtime());
+        boolean another = front.get() != activity;
+        if (another) front = new WeakReference<>(activity);
+        frontName = name;
+        if (!Core.recordsSteps()) return;
+        Core.TRAIL.pageInFront(Core.TRACKER.page());
+        if (started || another) Core.step(Trail.SCREEN, name);
+    }
+
+    /** Known only once the pause was too long for a hop between activities; the step carries the time the app was left. */
+    private void wentToBackground() {
+        if (!saidInFront) return;
+        saidInFront = false;
+        Core.earlierStep(leftAt, Trail.BACKGROUND);
     }
 
     @Override
@@ -45,16 +76,24 @@ final class Lifecycle implements Application.ActivityLifecycleCallbacks {
         if (activity instanceof PairActivity) return;
         try {
             Core.TRACKER.activityStopped(SystemClock.elapsedRealtime());
+            leftAt = System.currentTimeMillis();
             if (!Core.isPaired()) return;
             // Saved now: being swiped away or killed in the background kills the process before the close below.
-            if (!Core.TRACKER.inForeground()) Core.checkpoint();
+            if (!Core.TRACKER.inForeground()) {
+                Core.checkpoint();
+                Core.saveTrail();
+            }
             Core.MAIN.postDelayed(new Runnable() {
                 @Override
                 public void run() {
                     try {
                         SessionTracker.Session closed = Core.TRACKER.closeIfIdle(SystemClock.elapsedRealtime());
-                        if (closed != null) Core.sessionFinished(closed);
-                        else Core.flushLater();
+                        if (closed != null) {
+                            wentToBackground();
+                            Core.sessionFinished(closed);
+                        } else {
+                            Core.flushLater();
+                        }
                     } catch (Throwable ignored) {
                     }
                 }
@@ -75,7 +114,19 @@ final class Lifecycle implements Application.ActivityLifecycleCallbacks {
             Core.earlierUseDropped();
         }
         Core.TRACKER.recordingStarted(SystemClock.elapsedRealtime());
+        firstSteps();
         if (Core.TRACKER.inForeground()) Core.startCheckpoints();
+    }
+
+    /** What is in front now; it was there before anything was recorded. */
+    private void firstSteps() {
+        String page = Core.TRACKER.page();
+        Core.stepsStarted(page);
+        saidInFront = Core.TRACKER.inForeground();
+        if (!saidInFront) return;
+        Core.step(Trail.FOREGROUND, null);
+        if (frontName != null) Core.step(Trail.SCREEN, frontName);
+        if (page != null && !page.equals(frontName)) Core.step(Trail.PAGE, page);
     }
 
     @Override
@@ -92,7 +143,7 @@ final class Lifecycle implements Application.ActivityLifecycleCallbacks {
         }
         try {
             // Back from a translucent activity: this one never stopped, so it does not start again.
-            shown(activity);
+            shown(activity, false);
         } catch (Throwable ignored) {
         }
         if (firstScreenSeen) return;

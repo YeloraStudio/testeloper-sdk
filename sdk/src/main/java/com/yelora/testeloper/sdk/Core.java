@@ -12,11 +12,12 @@ import android.os.SystemClock;
 import android.util.Base64;
 import android.util.Log;
 import java.io.File;
+import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -33,17 +34,25 @@ final class Core {
     private static final long CHECKPOINT_MS = 5_000L;
     /** A quick hop between activities (or a dialog of another app) stays one session. */
     private static final long SESSION_GAP_MS = 2_000L;
+    /** The trail is saved at most this often while the app is in front. */
+    private static final long TRAIL_SAVE_MS = 1_000L;
+    /** How long a fatal error of another runtime may hold its caller until it is on disk. */
+    private static final long FATAL_WAIT_MS = 300L;
     private static final long[] RETRY_DELAYS_MS = {15_000L, 60_000L, 300_000L};
 
     static final Handler MAIN = new Handler(Looper.getMainLooper());
     /** Main thread only. */
     static final SessionTracker TRACKER = new SessionTracker(SESSION_GAP_MS);
+    /** Any thread. */
+    static final Trail TRAIL = new Trail();
 
-    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(new ThreadFactory() {
+    private static volatile Thread workerThread;
+    private static final ScheduledExecutorService WORKER = Executors.newSingleThreadScheduledExecutor(new ThreadFactory() {
         @Override
         public Thread newThread(Runnable r) {
             Thread t = new Thread(r, "testeloper");
             t.setDaemon(true);
+            workerThread = t;
             return t;
         }
     });
@@ -53,6 +62,7 @@ final class Core {
     private static Http http;
     private static EventQueue queue;
     private static OpenSessionStore openSession;
+    private static TrailStore trailStore;
     /** Worker thread only. */
     private static final PlayUpdate PLAY_UPDATE = new PlayUpdate();
     private static boolean started;
@@ -71,6 +81,18 @@ final class Core {
     private static volatile boolean opened;
     /** SystemClock.elapsedRealtime when the SDK started in this process; errors report the time since. */
     private static volatile long startElapsed;
+    /** Wall clock at the same moment. */
+    private static volatile long startWall;
+    /** The installed version, read once at start: it cannot change while the process lives. 0 and null when unknown. */
+    private static volatile long versionCode;
+    private static volatile String versionName;
+    /** Set and cleared on the main thread: steps are recorded from here on. */
+    private static volatile boolean stepsStarted;
+    /** The steps of the previous process were read, or are not wanted. Guarded by {@link #TRAIL}. */
+    private static boolean trailRestored;
+    private static final AtomicBoolean TRAIL_SAVE_DUE = new AtomicBoolean();
+    /** SystemClock.elapsedRealtime of the last save; 0 before the first. */
+    private static volatile long trailSavedAt;
     /** Whether the app asked for pages and taps; null until the SDK started and read it. */
     private static volatile Boolean detailedStats;
     private static final AtomicBoolean WARNED_OFF = new AtomicBoolean();
@@ -88,10 +110,12 @@ final class Core {
             if (!Processes.isMain(application)) return;
             started = true;
             startElapsed = SystemClock.elapsedRealtime();
+            startWall = System.currentTimeMillis();
             app = application;
+            readVersion();
             boolean detailed = Config.detailedStats(application);
             TRACKER.setDetailed(detailed);
-            TRACKER.setVersionCode(versionCode());
+            TRACKER.setVersionCode(versionCode);
             detailedStats = detailed;
             Crashes.install();
             application.registerActivityLifecycleCallbacks(Lifecycle.INSTANCE);
@@ -120,7 +144,9 @@ final class Core {
         sendStartCrash();
         if (prefs.getString("token", null) != null) {
             recoverPreviousProcess();
+            restoreTrail();
             becamePaired(false);
+            trailChanged();
         }
     }
 
@@ -157,7 +183,7 @@ final class Core {
      */
     private static void askPlay() {
         if (!paired || !opened || !PLAY_UPDATE.startAsking(SystemClock.elapsedRealtime())) return;
-        PlayUpdate.ask(app, versionCode(), new PlayUpdate.Callback() {
+        PlayUpdate.ask(app, versionCode, new PlayUpdate.Callback() {
             @Override
             public void done(final PlayUpdate.Answer answer) {
                 run(new Runnable() {
@@ -179,7 +205,7 @@ final class Core {
      * signing key they entered). Phones that cannot attest (below Android 7) send the old unsigned report.
      */
     private static void reportPresence() {
-        long version = versionCode();
+        long version = versionCode;
         SharedPreferences prefs = prefs();
         if (prefs.getLong("presenceVersion", -1) == version && Testeloper.VERSION.equals(prefs.getString("presenceSdk", ""))) return;
         long now = System.currentTimeMillis();
@@ -226,9 +252,9 @@ final class Core {
      */
     private static void recordStartCrash(Throwable error) throws Exception {
         if (app == null) return;
-        long version = versionCode();
+        long version = versionCode;
         if (!startCrashDue(version)) return;
-        Disk.writeAtomic(startCrashFile(), StartCrash.record(version, error, Log.getStackTraceString(error)).toString());
+        Disk.writeAtomic(startCrashFile(), StartCrash.record(version, error, Stacks.of(error)).toString());
         final CountDownLatch sent = new CountDownLatch(1);
         run(new Runnable() {
             @Override
@@ -252,7 +278,7 @@ final class Core {
     private static void sendStartCrash() {
         File file = startCrashFile();
         if (http == null || !file.exists()) return;
-        long version = versionCode();
+        long version = versionCode;
         try {
             if (!startCrashDue(version)) {
                 delete(file);
@@ -316,6 +342,7 @@ final class Core {
                 Lifecycle.INSTANCE.onPaired(now);
             }
         });
+        Signals.start(app);
         // Paired while the app was already open; otherwise appOpened asks.
         askPlay();
         flush();
@@ -379,6 +406,7 @@ final class Core {
         // here, so a failed attempt loses nothing, and before it is stored, so a death in between cannot send it either.
         queue().clear();
         openSession().clear();
+        clearTrail();
         earlierUse = true;
         pairing++;
         // Committed before reporting anything.
@@ -397,10 +425,19 @@ final class Core {
         prefs().edit().remove("token").remove("signed").apply();
         InstallKey.delete();
         paired = false;
+        Signals.stop(app);
+        try {
+            clearTrail();
+        } catch (Throwable t) {
+            Log.w(TAG, "Ignored: " + t);
+        }
         MAIN.post(new Runnable() {
             @Override
             public void run() {
                 TRACKER.recordingStopped();
+                stepsStarted = false;
+                // Again: a step may have come in while the worker cleared it.
+                TRAIL.clear();
             }
         });
     }
@@ -409,6 +446,7 @@ final class Core {
 
     /** Main thread, once the tracker started over. */
     static void earlierUseDropped() {
+        TRAIL.clear();
         earlierUse = false;
     }
 
@@ -470,19 +508,28 @@ final class Core {
      * On the crashing thread: the process is about to die, so write synchronously. An unpaired install records only a
      * crash before the app's first screen.
      */
-    static void recordCrash(Throwable error) {
-        recordPairedCrash(error);
+    static void recordCrash(Thread thread, Throwable error) {
+        recordPairedCrash(thread, error);
         try {
             if (!opened) recordStartCrash(error);
         } catch (Throwable ignored) {
         }
     }
 
-    private static void recordPairedCrash(Throwable error) {
+    private static void recordPairedCrash(Thread thread, Throwable error) {
         try {
             if (!paired && (app == null || prefs().getString("token", null) == null)) return;
-            Crashes.State state = state();
-            queue().addCrash(System.currentTimeMillis(), error.getClass().getName(), String.valueOf(error.getMessage()), Log.getStackTraceString(error), true, state);
+            long at = System.currentTimeMillis();
+            String type = error.getClass().getName();
+            // Steps from before a new pairing belong to nobody's test.
+            boolean steps = !earlierUse;
+            // The app may have died before the worker got to it.
+            if (steps) restoreTrail();
+            queue().addCrash(at, type, String.valueOf(error.getMessage()), Stacks.of(error), true, state(thread, steps));
+            if (steps) {
+                TRAIL.error(at, type, true);
+                saveTrailOnCrash();
+            }
             SessionTracker.Session snapshot = earlierUse ? null : TRACKER.snapshot(SystemClock.elapsedRealtime());
             if (snapshot != null) openSession().save(snapshot);
         } catch (Throwable ignored) {
@@ -490,12 +537,32 @@ final class Core {
         }
     }
 
+    private static void saveTrailOnCrash() {
+        try {
+            trailStore().save(TRAIL.snapshot());
+        } catch (Throwable ignored) {
+        }
+    }
+
     /**
      * How the app stands right now, read on the calling thread (the crashing one too): one quick system call for memory,
      * the rest from memory. Each part that cannot be read is left out; this never throws.
+     *
+     * @param thread where the error happened
+     * @param steps  whether the page in front and the steps so far go with it
      */
-    private static Crashes.State state() {
+    private static Crashes.State state(Thread thread, boolean steps) {
         Crashes.State state = new Crashes.State();
+        state.versionCode = versionCode;
+        state.versionName = versionName;
+        try {
+            if (thread != null) state.thread = thread.getName();
+            if (steps) {
+                state.page = TRAIL.page();
+                state.trail = TRAIL.snapshot();
+            }
+        } catch (Throwable ignored) {
+        }
         try {
             state.sinceStart(startElapsed, SystemClock.elapsedRealtime());
             // Kept by the main thread; read here without a lock, good enough for a hint.
@@ -514,23 +581,141 @@ final class Core {
         return state;
     }
 
+    /**
+     * Any thread. Only a fatal error holds its caller, for a moment: its runtime may end the process right after, and the
+     * error would be gone.
+     */
     static void reportError(final String type, final String message, final String stack, final boolean fatal) {
-        final int now = pairing;
-        if (!paired) return;
-        final long at = System.currentTimeMillis();
-        final Crashes.State state = state();
+        try {
+            final int now = pairing;
+            if (!paired) return;
+            final long at = System.currentTimeMillis();
+            boolean steps = !earlierUse;
+            final Crashes.State state = state(Thread.currentThread(), steps);
+            if (steps && now == pairing) {
+                TRAIL.error(at, type, fatal);
+                trailChanged();
+            }
+            final CountDownLatch written = new CountDownLatch(1);
+            run(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        if (now != pairing) return;
+                        queue().addCrash(at, type, message, stack, fatal, state);
+                        if (fatal) writeTrail();
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Ignored: " + t);
+                    } finally {
+                        written.countDown();
+                    }
+                    flush();
+                }
+            });
+            if (fatal && Thread.currentThread() != workerThread) written.await(FATAL_WAIT_MS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Throwable t) {
+            Log.w(TAG, "Ignored: " + t);
+        }
+    }
+
+    // ---- Steps before an error ----
+
+    static boolean recordsSteps() {
+        return stepsStarted && paired;
+    }
+
+    /** Main thread, once the install is known to be paired and, after a new pairing, earlier use was dropped. */
+    static void stepsStarted(String page) {
+        TRAIL.pageInFront(page);
+        stepsStarted = true;
+    }
+
+    /** Any thread. */
+    static void step(String kind, String name) {
+        try {
+            if (recordsSteps() && TRAIL.add(System.currentTimeMillis(), kind, name)) trailChanged();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Any thread: a step that turned out to be one only some time after {@code at}. */
+    static void earlierStep(long at, String kind) {
+        try {
+            if (!recordsSteps()) return;
+            TRAIL.addEarlier(at, kind);
+            trailChanged();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Main thread. Not worth a save of its own: it is saved with the next step, or when the app leaves the front. */
+    static void touched() {
+        if (recordsSteps()) TRAIL.touched(System.currentTimeMillis());
+    }
+
+    /** Any thread: saves soon, but not again within TRAIL_SAVE_MS of the last time. */
+    private static void trailChanged() {
+        if (!TRAIL_SAVE_DUE.compareAndSet(false, true)) return;
+        try {
+            long last = trailSavedAt;
+            long wait = last == 0 ? 0 : Math.max(0, last + TRAIL_SAVE_MS - SystemClock.elapsedRealtime());
+            // On the worker's own clock, not the main thread's: that one may be the thing that hangs.
+            WORKER.schedule(new Runnable() {
+                @Override
+                public void run() {
+                    TRAIL_SAVE_DUE.set(false);
+                    writeTrail();
+                }
+            }, wait, TimeUnit.MILLISECONDS);
+        } catch (Throwable t) {
+            TRAIL_SAVE_DUE.set(false);
+        }
+    }
+
+    /** Main thread, when the app leaves the front: it may be killed at any moment now. */
+    static void saveTrail() {
         run(new Runnable() {
             @Override
             public void run() {
-                if (now != pairing) return;
-                try {
-                    queue().addCrash(at, type, message, stack, fatal, state);
-                } catch (Throwable t) {
-                    Log.w(TAG, "Ignored: " + t);
-                }
-                flush();
+                writeTrail();
             }
         });
+    }
+
+    /** Worker thread only, as pairing is: a new pairing cannot come between the check and the write. */
+    private static void writeTrail() {
+        try {
+            if (!paired || earlierUse) return;
+            trailSavedAt = SystemClock.elapsedRealtime();
+            trailStore().save(TRAIL.snapshot());
+        } catch (Throwable t) {
+            Log.w(TAG, "Ignored: " + t);
+        }
+    }
+
+    /** Once per process, on the worker or on a thread that crashed before it: the steps of the last process, then this start. */
+    private static void restoreTrail() {
+        synchronized (TRAIL) {
+            if (trailRestored) return;
+            trailRestored = true;
+            try {
+                TRAIL.restore(trailStore().read(), System.currentTimeMillis());
+                TRAIL.add(startWall, Trail.APP_STARTED, null);
+            } catch (Throwable t) {
+                Log.w(TAG, "Ignored: " + t);
+            }
+        }
+    }
+
+    /** Worker thread. Throws when the saved steps cannot be removed. */
+    private static void clearTrail() throws IOException {
+        synchronized (TRAIL) {
+            trailRestored = true;
+        }
+        TRAIL.clear();
+        trailStore().clear();
     }
 
     // ---- Pages and taps ----
@@ -563,12 +748,15 @@ final class Core {
                 return;
             }
             if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, (page ? "screen " : "tap ") + name + (paired ? "" : " (not paired: not recorded)"));
+            // Noted at once: the click that names a button may be the one that crashes.
+            final Trail.Step call = recordsSteps() ? TRAIL.expect(System.currentTimeMillis(), name, page) : new Trail.Step(0, page ? Trail.PAGE : Trail.TAP, name, null, 0);
             MAIN.post(new Runnable() {
                 @Override
                 public void run() {
                     try {
                         if (page) TRACKER.screen(name, at);
                         else if (paired) TRACKER.tap(name);
+                        if (recordsSteps() && TRAIL.settle(call, System.currentTimeMillis())) trailChanged();
                     } catch (Throwable t) {
                         Log.w(TAG, "Ignored: " + t);
                     }
@@ -639,7 +827,7 @@ final class Core {
         JSONObject body = new JSONObject()
             .put("firstInstallAt", installed == null ? JSONObject.NULL : Iso.format(installed.firstInstallTime))
             .put("lastUpdatedAt", installed == null ? JSONObject.NULL : Iso.format(installed.lastUpdateTime))
-            .put("versionCode", versionCode())
+            .put("versionCode", versionCode)
             .put("sdkVersion", Testeloper.VERSION)
             .put("sessions", part.sessions)
             .put("crashes", part.crashes)
@@ -691,6 +879,11 @@ final class Core {
         return openSession;
     }
 
+    private static synchronized TrailStore trailStore() {
+        if (trailStore == null) trailStore = new TrailStore(new File(dir(), "trail.json"));
+        return trailStore;
+    }
+
     private static File dir() {
         return new File(app.getFilesDir(), "testeloper");
     }
@@ -704,13 +897,11 @@ final class Core {
     }
 
     @SuppressWarnings("deprecation")
-    private static long versionCode() {
-        try {
-            PackageInfo info = app.getPackageManager().getPackageInfo(app.getPackageName(), 0);
-            return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
-        } catch (Throwable t) {
-            return 0;
-        }
+    private static void readVersion() {
+        PackageInfo info = packageInfo();
+        if (info == null) return;
+        versionCode = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+        versionName = info.versionName;
     }
 
     /** Runs on the SDK's thread; anything thrown is logged, never passed on. */

@@ -2,7 +2,7 @@
 
 English | [Turkish](DATA_SAFETY.tr.md)
 
-SDK 0.5.0. [What Testeloper is](README.md).
+SDK 0.6.0. [What Testeloper is](README.md).
 
 The steps and sentences below cover the data the Testeloper SDK collects. Google leaves the final declaration to the developer:
 the owner of the app is responsible for what the form says.
@@ -28,8 +28,8 @@ After the test: once you have removed the SDK and no build with the SDK is left 
 
 ## Privacy policy sentence: basic level
 
-> The closed-test version of this app contains the Testeloper SDK. For people who join a Testeloper test and pair the app, the time they use the app and their session times, the number of screens they open, the number of touches, crash and error records, the phone's memory state, the reasons the app was closed, its version and update state are sent to Testeloper with a randomly generated install ID. The information that the app was opened, and the record of a crash before the first screen, are also sent without pairing. The data is used only to measure the test and to prevent abuse, and is transferred over an encrypted connection. Raw usage data is deleted 3 months after the test closes.
+> The closed-test version of this app contains the Testeloper SDK. For people who join a Testeloper test and pair the app, the time they use the app and their session times, the number of screens they open, the number of touches, crash and error records, the last steps before an error (when the app was started, opened or left, the names of the app screens opened, the number of touches, low memory, lost connection and earlier errors), the phone's memory state, the reasons the app was closed, its version and update state are sent to Testeloper with a randomly generated install ID. The information that the app was opened, and the record of a crash before the first screen, are also sent without pairing. The data is used only to measure the test and to prevent abuse, and is transferred over an encrypted connection. Raw usage data is deleted 3 months after the test closes.
 
 ## To add at the detailed level
 
-> It also records which pages were opened, in which order and for how long, and how many times named buttons were pressed. Text on the screen or typed text, screenshots and touch positions are not collected.
+> It also records which pages were opened, in which order and for how long, and how many times named buttons were pressed; the steps before an error then also contain these pages and buttons. Text on the screen or typed text, screenshots and touch positions are not collected.

@@ -34,7 +34,7 @@ final class StartCrash {
             .put("version", version)
             .put("exceptionType", Text.limit(error.getClass().getName(), 200, "unknown"))
             .put("message", Text.limit(error.getMessage(), 1000, ""))
-            .put("stackTrace", Text.limit(stack, 16000, ""));
+            .put("stackTrace", Text.limitMiddle(stack, EventQueue.MAX_STACK, ""));
     }
 
     /** The request, or null when the record is of another version (the app was updated since; its build cannot be proven). */

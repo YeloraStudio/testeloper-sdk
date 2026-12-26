@@ -27,6 +27,8 @@ final class EventQueue {
     static final String EXITS = "exits";
     /** Most bytes of JSON all queued pages and taps may take together: the server refuses a report that is too large. */
     static final int MAX_DETAIL_BYTES = 64 * 1024;
+    /** Longest stack trace the server takes, in characters. */
+    static final int MAX_STACK = 16000;
     private static final String[] KINDS = {SESSIONS, CRASHES, EXITS};
 
     private final File file;
@@ -63,7 +65,7 @@ final class EventQueue {
             .put("at", Iso.format(at))
             .put("exceptionType", Text.limit(type, 200, "unknown"))
             .put("message", Text.limit(message, 1000, ""))
-            .put("stackTrace", Text.limit(stack, 16000, ""))
+            .put("stackTrace", Text.limitMiddle(stack, MAX_STACK, ""))
             .put("fatal", fatal);
         if (state != null) state.writeTo(crash);
         append(q.getJSONArray(CRASHES), crash, maxCrashes);
@@ -198,6 +200,38 @@ final class OpenSessionStore {
     }
 }
 
+/**
+ * The trail as last saved, so an error reported after the app was opened again still shows the steps before it closed.
+ */
+final class TrailStore {
+    private final File file;
+
+    TrailStore(File file) {
+        this.file = file;
+    }
+
+    synchronized void save(List<Trail.Step> steps) throws IOException, JSONException {
+        Disk.writeAtomic(file, Trail.json(steps).toString());
+    }
+
+    /** Empty when there is none. A damaged file is deleted. */
+    synchronized List<Trail.Step> read() {
+        if (!file.exists()) return new ArrayList<>();
+        try {
+            return Trail.parse(Disk.read(file));
+        } catch (Exception damaged) {
+            //noinspection ResultOfMethodCallIgnored
+            file.delete();
+            return new ArrayList<>();
+        }
+    }
+
+    /** Throws when the file cannot be removed. */
+    synchronized void clear() throws IOException {
+        if (file.exists() && !file.delete()) throw new IOException("Cannot delete " + file);
+    }
+}
+
 final class Json {
     private Json() {
     }
@@ -314,6 +348,27 @@ final class Text {
     static String limit(String s, int max, String fallback) {
         if (s == null || s.isEmpty()) return fallback;
         return s.length() <= max ? s : s.substring(0, max);
+    }
+
+    /**
+     * Like {@link #limit}, but cuts out of the middle: the first two thirds and the last third stay, so a long stack trace
+     * keeps its last cause. Never longer than {@code max}.
+     */
+    static String limitMiddle(String s, int max, String fallback) {
+        if (s == null || s.isEmpty()) return fallback;
+        if (s.length() <= max) return s;
+        int room = max;
+        while (true) {
+            String marker = "\n... " + (s.length() - room) + " characters left out ...\n";
+            int next = max - marker.length();
+            if (next <= 0) return s.substring(0, max);
+            if (next == room) {
+                int head = room * 2 / 3;
+                return s.substring(0, head) + marker + s.substring(s.length() - (room - head));
+            }
+            // Fewer characters stay, so the number in the marker may have grown by a digit.
+            room = next;
+        }
     }
 
     static String read(InputStream in) throws IOException {

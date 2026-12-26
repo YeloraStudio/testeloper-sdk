@@ -89,6 +89,75 @@ public class EventQueueTest {
     }
 
     @Test
+    public void an_error_carries_its_version_thread_page_and_steps_cut_to_what_the_api_takes() throws Exception {
+        Trail trail = new Trail();
+        trail.add(500, Trail.SCREEN, "Main");
+        Crashes.State state = new Crashes.State();
+        state.versionCode = 42;
+        state.versionName = text('v', 80);
+        state.thread = text('t', 150);
+        state.page = "menu";
+        state.trail = trail.snapshot();
+        EventQueue queue = new EventQueue(file(), 200, 20, 20);
+        queue.addCrash(1_000, "E", "m", null, true, state);
+
+        JSONObject crash = queue.peek().getJSONArray("crashes").getJSONObject(0);
+        assertEquals(42, crash.getLong("versionCode"));
+        assertEquals(text('v', 64), crash.getString("versionName"));
+        assertEquals(text('t', 100), crash.getString("thread"));
+        assertEquals("menu", crash.getString("page"));
+        assertEquals(1, crash.getJSONArray("trail").length());
+        JSONObject step = crash.getJSONArray("trail").getJSONObject(0);
+        assertEquals("1970-01-01T00:00:00.500Z", step.getString("at"));
+        assertEquals("screen", step.getString("kind"));
+        assertEquals("Main", step.getString("name"));
+    }
+
+    @Test
+    public void an_unknown_version_and_an_empty_trail_are_left_out() throws Exception {
+        Crashes.State state = new Crashes.State();
+        state.versionName = " ";
+        state.trail = new Trail().snapshot();
+        EventQueue queue = new EventQueue(file(), 200, 20, 20);
+        queue.addCrash(1_000, "E", "m", null, true, state);
+        assertEquals(5, queue.peek().getJSONArray("crashes").getJSONObject(0).length());
+    }
+
+    @Test
+    public void a_long_stack_trace_keeps_its_beginning_and_its_last_cause() throws Exception {
+        String stack = "java.lang.IllegalStateException: top\n" + text('x', 30_000) + "\nCaused by: java.net.UnknownHostException: api";
+        EventQueue queue = new EventQueue(file(), 200, 20, 20);
+        queue.addCrash(1_000, "E", "m", stack, true);
+        String kept = queue.peek().getJSONArray("crashes").getJSONObject(0).getString("stackTrace");
+        assertEquals(EventQueue.MAX_STACK, kept.length());
+        assertTrue(kept.startsWith("java.lang.IllegalStateException: top\n"));
+        assertTrue(kept.endsWith("Caused by: java.net.UnknownHostException: api"));
+    }
+
+    @Test
+    public void text_is_cut_in_the_middle_only_when_too_long_and_never_above_the_limit() {
+        assertEquals("none", Text.limitMiddle(null, 100, "none"));
+        assertEquals("none", Text.limitMiddle("", 100, "none"));
+        assertEquals("short", Text.limitMiddle("short", 100, "none"));
+        assertEquals(text('a', 100), Text.limitMiddle(text('a', 100), 100, "none"));
+
+        // Around the lengths where the number of characters left out gets another digit.
+        for (int length = 101; length < 1_300; length++) {
+            String cut = Text.limitMiddle(text('a', length), 100, "none");
+            assertTrue(cut.length() <= 100);
+            String[] lines = cut.split("\n");
+            assertEquals(3, lines.length);
+            assertEquals("... " + (length - lines[0].length() - lines[2].length()) + " characters left out ...", lines[1]);
+            assertTrue(Math.abs(lines[0].length() - 2 * lines[2].length()) <= 2);
+        }
+        assertEquals("a limit too small for the note", "aaaaa", Text.limitMiddle(text('a', 50), 5, "none"));
+    }
+
+    private static String text(char c, int length) {
+        return new String(new char[length]).replace('\0', c);
+    }
+
+    @Test
     public void what_could_not_be_read_is_left_out() throws Exception {
         Crashes.State state = new Crashes.State();
         state.foreground = false;

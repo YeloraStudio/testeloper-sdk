@@ -38,6 +38,14 @@ public class StartCrashTest {
     }
 
     @Test
+    public void aLongTraceKeepsItsLastCause() throws Exception {
+        String stack = "java.lang.RuntimeException: start\n" + new String(new char[20_000]).replace('\0', 'x') + "\nCaused by: java.io.IOException: disk";
+        String kept = StartCrash.record(28, new RuntimeException(), stack).getString("stackTrace");
+        assertEquals(EventQueue.MAX_STACK, kept.length());
+        assertTrue(kept.endsWith("Caused by: java.io.IOException: disk"));
+    }
+
+    @Test
     public void aCrashWithoutAMessageStillFits() throws Exception {
         JSONObject record = StartCrash.record(28, new RuntimeException(), null);
         assertEquals("", record.getString("message"));

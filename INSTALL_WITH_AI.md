@@ -12,7 +12,7 @@ how those testers use the app. [README.md](README.md) describes what it records.
 - Add the SDK only to the build that goes to the closed-test track. It is removed before production (section 8).
   Default: a plain `implementation` dependency in the working copy the closed-test build is made from. If the project already
   has a product flavor used only for closed testing and you add no code, use `<flavor>Implementation` instead.
-- Use the version written in [README.md](README.md) (currently `0.5.0`).
+- Use the version written in [README.md](README.md) (currently `0.6.0`).
 - Detailed stats stay OFF unless the developer asked for page or button statistics. If they asked for pages only, add no
   `tap` calls.
 - Never publish, upload or push. Commit only if the developer asked for commits.
@@ -81,7 +81,7 @@ Kotlin DSL, `app/build.gradle.kts`:
 
 ```kotlin
 dependencies {
-    implementation("com.github.YeloraStudio:testeloper-sdk:0.5.0")
+    implementation("com.github.YeloraStudio:testeloper-sdk:0.6.0")
 }
 ```
 
@@ -113,7 +113,7 @@ Groovy, `app/build.gradle`:
 
 ```groovy
 dependencies {
-    implementation 'com.github.YeloraStudio:testeloper-sdk:0.5.0'
+    implementation 'com.github.YeloraStudio:testeloper-sdk:0.6.0'
 }
 ```
 
@@ -140,7 +140,7 @@ the developer has to turn on. Never write a template from scratch.
 `mainTemplate.gradle`, inside `dependencies`:
 
 ```groovy
-    implementation 'com.github.YeloraStudio:testeloper-sdk:0.5.0'
+    implementation 'com.github.YeloraStudio:testeloper-sdk:0.6.0'
 ```
 
 `settingsTemplate.gradle`, inside `dependencyResolutionManagement { repositories { ... } }`:
@@ -162,7 +162,7 @@ the `maven` line inside `allprojects { repositories { ... } }` there.
 
 The SDK is an ordinary Android library. Add its AAR to the Android build together with its Maven dependencies (the SDK's POM
 lists `com.google.android.play:app-update:2.1.0`, which brings Google Play services and AndroidX libraries). The files are at
-`https://jitpack.io/com/github/YeloraStudio/testeloper-sdk/0.5.0/`. Use the tool's own way of adding a Maven library. The
+`https://jitpack.io/com/github/YeloraStudio/testeloper-sdk/0.6.0/`. Use the tool's own way of adding a Maven library. The
 calls in sections 4 and 5 are the static Java methods of `com.yelora.testeloper.sdk.Testeloper`:
 
 ```java
@@ -438,6 +438,7 @@ that switch on.
 - Fixed names that you write, such as `menu`, `checkout`, `buy`. Never put ids, e-mail addresses, names or typed text in a
   name. Use the route pattern, never the filled-in arguments.
 - At most 60 pages and 60 buttons are kept per session.
+- Name each page after what the user does there (`checkout`, not `screen3`): these names are the steps shown with an error.
 - Default choice: every page the user can reach. Buttons: every button that uses the shared button below, the main ones first
   if there are more than 60; with one-off calls, up to three main buttons per page.
 
@@ -604,7 +605,7 @@ Underneath, this is `new AndroidJavaClass("com.yelora.testeloper.sdk.Testeloper"
    ./gradlew :app:dependencies --configuration releaseRuntimeClasspath
    ```
 
-   The output must contain `com.github.YeloraStudio:testeloper-sdk:0.5.0`. Flutter and React Native: run it in `android/`.
+   The output must contain `com.github.YeloraStudio:testeloper-sdk:0.6.0`. Flutter and React Native: run it in `android/`.
    Where there is no Gradle project to run it in (Unity, .NET), look for the text `com/yelora/testeloper/sdk` in the
    `classes*.dex` files of the built APK.
 3. If a device is connected:
