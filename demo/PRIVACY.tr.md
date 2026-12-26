@@ -36,7 +36,9 @@ adını, kurulum kimliğini, SDK sürümünü ve bir doğrulama kaydı gönderir
 - Oturumlar: başlangıç ve bitiş zamanları, uygulamanın ne kadar ön planda kaldığı, açılan farklı ekran sayısı ve dokunma
   sayısı. Ekranın neresine ya da neye dokunduğunuz okunmaz.
 - Çökmeler ve uygulamanın bildirdiği hatalar: zaman, istisna türü, mesaj, yığın izi, telefonun kullanılabilir belleği ve belleğin
-  azalıp azalmadığı, uygulamanın ön planda olup olmadığı ve uygulama başlayalı geçen süre.
+  azalıp azalmadığı, uygulamanın ön planda olup olmadığı, uygulama başlayalı geçen süre, uygulama sürümü, iş parçacığının
+  adı ve öncesindeki son adımlar: uygulamanın başlaması, açılması ve arka plana alınması, açılan uygulama ekranlarının adları,
+  dokunma sayısı, belleğin azalması ve önceki hatalar. Adımlar telefonda tutulur, yalnız bir çökme ya da hatayla gönderilir.
 - Android 11 ve sonrasında, Android'in uygulamayı ne zaman ve neden kapattığı, Android'in açıklamasıyla birlikte.
 - Uygulamanın ilk kurulma ve son güncellenme zamanı, sürüm kodu ve SDK sürümü.
 - Google Play'in telefonunuza uygulamanın daha yeni bir sürümünü sunup sunmadığı ve o sürümün kodu. SDK bunu Google Play'e sorar;

@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -104,9 +105,9 @@ public class SessionTrackerTest {
     @Test
     public void a_gesture_counts_once_however_many_callbacks_it_passes() {
         tracker.activityStarted("Main", 0, 0);
-        tracker.touched(100);
-        tracker.touched(100);
-        tracker.touched(250);
+        assertTrue(tracker.touched(100));
+        assertFalse(tracker.touched(100));
+        assertTrue(tracker.touched(250));
         assertEquals(2, tracker.snapshot(1_000).touches);
     }
 
@@ -122,6 +123,17 @@ public class SessionTrackerTest {
         tracker.touched(60_600);
         tracker.activityStopped(61_000);
         assertEquals(1, tracker.closeIfIdle(70_000).touches);
+    }
+
+    @Test
+    public void the_page_in_front_is_known_only_at_the_detailed_level() {
+        start(tracker, main, "Main", 0);
+        assertNull(tracker.page());
+        SessionTracker t = detailed();
+        start(t, main, "Main", 0);
+        assertEquals("Main", t.page());
+        t.screen("menu", 100);
+        assertEquals("menu", t.page());
     }
 
     @Test

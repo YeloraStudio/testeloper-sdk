@@ -76,6 +76,34 @@ public class UploadPartTest {
     }
 
     @Test
+    public void twenty_crashes_with_a_full_stack_and_a_full_trail_all_get_through() throws Exception {
+        Trail trail = new Trail();
+        for (int i = 0; i < Trail.MAX_STEPS; i++) {
+            trail.pageInFront(text('p', 40));
+            trail.settle(trail.expect(i * 1_000L, text((char) ('a' + i % 2), 40), false), i * 1_000L);
+        }
+        Crashes.State state = new Crashes.State();
+        state.versionCode = 42;
+        state.versionName = text('v', 64);
+        state.thread = text('t', 100);
+        state.page = text('p', 40);
+        state.trail = trail.snapshot();
+        EventQueue queue = new EventQueue(new File(Files.createTempDirectory("testeloper").toFile(), "queue.json"), 200, 20, 20);
+        for (int i = 0; i < 20; i++) queue.addCrash(i, "E", "crash " + i, text('x', 20_000), true, state);
+        JSONObject first = queue.peek().getJSONArray("crashes").getJSONObject(0);
+        assertEquals(EventQueue.MAX_STACK, first.getString("stackTrace").length());
+        assertEquals(Trail.MAX_STEPS, first.getJSONArray("trail").length());
+
+        Server server = new Server(API_LIMIT);
+        assertEquals(200, UploadPart.sendAll(queue, server));
+        assertFalse(server.codes.contains(413));
+        assertTrue(server.codes.size() > 1);
+        assertEquals(20, server.accepted.size());
+        for (int i = 0; i < 20; i++) assertEquals("crash " + i, server.accepted.get(i));
+        assertTrue(EventQueue.isEmpty(queue.peek()));
+    }
+
+    @Test
     public void the_limit_is_in_bytes_not_characters() throws Exception {
         EventQueue queue = full('\u20ac'); // three bytes each
         Server server = new Server(API_LIMIT);

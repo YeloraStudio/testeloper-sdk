@@ -34,7 +34,9 @@ package name, the install ID, the SDK version and an attestation.
 - Sessions: start and end times, how long the app was in front, the number of different screens opened, and the number of
   touches. Where on the screen or on what you touched is not read.
 - Crashes and errors the app reports: time, exception type, message, stack trace, the phone's available memory and whether it was
-  low, whether the app was in front, and the time since the app started.
+  low, whether the app was in front, the time since the app started, the app version, the thread's name, and the last steps before
+  it: when the app was started, opened or left, the names of the app screens opened, the number of touches, low memory and earlier
+  errors. The steps are kept on the phone and sent only with a crash or an error.
 - On Android 11 and later, when and why Android closed the app, with Android's description.
 - When the app was first installed and last updated, its version code and the SDK version.
 - Whether Google Play offers your phone a newer version of the app, and that version's code. The SDK asks Google Play for this;

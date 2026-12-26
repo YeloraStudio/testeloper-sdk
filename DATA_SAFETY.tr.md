@@ -2,7 +2,7 @@
 
 [English](DATA_SAFETY.md) | Türkçe
 
-SDK 0.5.0. [Testeloper nedir](README.tr.md).
+SDK 0.6.0. [Testeloper nedir](README.tr.md).
 
 Aşağıdaki adımlar ve cümleler Testeloper SDK'sının topladığı veriler içindir. Google son beyanı geliştiriciye bırakır: formda
 ne yazdığından uygulamanın sahibi sorumludur.
@@ -28,8 +28,8 @@ Testten sonra: SDK'yı kaldırıp SDK'lı sürüm hiçbir kanalda kalmayınca fo
 
 ## Gizlilik politikası cümlesi: temel düzey
 
-> Bu uygulamanın kapalı test sürümünde Testeloper SDK'sı bulunur. Testeloper testine katılıp uygulamayı eşleştiren kişilerin uygulamayı kullanma süresi ve oturum zamanları, açtığı ekran sayısı, dokunma sayısı, çökme ve hata kayıtları, telefonun bellek durumu, uygulamanın kapanma nedenleri, sürümü ve güncelleme durumu, rastgele üretilmiş bir kurulum kimliğiyle Testeloper'a gönderilir. Uygulamanın açıldığı bilgisi ve ilk ekrandan önceki çökme kaydı eşleştirme olmadan da gönderilir. Veriler yalnız testi ölçmek ve kötüye kullanımı önlemek için kullanılır, şifreli bağlantıyla aktarılır. Ham kullanım verileri test kapandıktan 3 ay sonra silinir.
+> Bu uygulamanın kapalı test sürümünde Testeloper SDK'sı bulunur. Testeloper testine katılıp uygulamayı eşleştiren kişilerin uygulamayı kullanma süresi ve oturum zamanları, açtığı ekran sayısı, dokunma sayısı, çökme ve hata kayıtları, bir hatadan önceki son adımlar (uygulamanın başlaması, açılması ve arka plana alınması, açılan uygulama ekranlarının adları, dokunma sayısı, belleğin azalması, bağlantının kopması ve önceki hatalar), telefonun bellek durumu, uygulamanın kapanma nedenleri, sürümü ve güncelleme durumu, rastgele üretilmiş bir kurulum kimliğiyle Testeloper'a gönderilir. Uygulamanın açıldığı bilgisi ve ilk ekrandan önceki çökme kaydı eşleştirme olmadan da gönderilir. Veriler yalnız testi ölçmek ve kötüye kullanımı önlemek için kullanılır, şifreli bağlantıyla aktarılır. Ham kullanım verileri test kapandıktan 3 ay sonra silinir.
 
 ## Ayrıntılı düzeyde eklenecek
 
-> Ayrıca hangi sayfaların hangi sırayla ve ne kadar süre açıldığı ile adlandırılmış düğmelere kaç kez basıldığı kaydedilir. Ekrandaki ya da yazılan metinler, ekran görüntüsü ve dokunma konumu toplanmaz.
+> Ayrıca hangi sayfaların hangi sırayla ve ne kadar süre açıldığı ile adlandırılmış düğmelere kaç kez basıldığı kaydedilir; hatadan önceki adımlarda bu sayfalar ve düğmeler de yer alır. Ekrandaki ya da yazılan metinler, ekran görüntüsü ve dokunma konumu toplanmaz.

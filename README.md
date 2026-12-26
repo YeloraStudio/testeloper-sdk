@@ -17,7 +17,7 @@ Add it before you register your app on Testeloper, and remove it before you go t
 dependencyResolutionManagement { repositories { maven("https://jitpack.io") } }
 
 // app/build.gradle.kts
-dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.5.0") }
+dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.6.0") }
 ```
 
 That's all: no key, no code. The SDK starts by itself. Pairing needs a Testeloper test of your app: a tester who takes part in
@@ -33,6 +33,19 @@ On a paired install, at the basic level: session start and end times, time in fr
 number of touches (no position is read, neither where on the screen nor on what), crashes and reported errors with the phone's
 memory state, why Android closed the app (Android 11 and later), install and update times, the app and SDK versions, and the
 answer of the [Play update check](#play-update-check). Touches in dialogs and in NativeActivity games are not counted.
+
+The SDK also keeps the last 40 steps, at most 6 KB, on the phone. They are sent only together with a crash, an error or a bug
+report, never on their own, and start at the moment of pairing. After a restart, steps from the last 30 minutes are kept, so a
+report made after reopening the app still shows what came before the crash.
+
+- Without `DETAILED_STATS`: the app started, came to the front or went to the background; the class names of the activities
+  opened; the number of touches between two steps; low memory; earlier crashes and handled errors (type only). If your app
+  itself has the `ACCESS_NETWORK_STATE` permission, also the connection lost for 2 seconds or more and back (Android 7 and
+  later). The SDK does not add that permission.
+- Only with `DETAILED_STATS`: the pages and the button presses you name.
+
+Flutter, React Native, Unity and other apps with a single activity should turn on `DETAILED_STATS` and name their pages:
+otherwise the steps name only that one activity.
 
 Testeloper refuses a build with an outdated SDK before a test is bought, and the SDK logs `sdk_outdated` (logcat tag
 `Testeloper`). Update the version in the dependency line.
@@ -96,14 +109,21 @@ The SDK records uncaught Java exceptions itself, as crashes. In runtimes Java do
 - **Unity:** `true` for `LogType.Exception` (uncaught) in `Application.logMessageReceived`.
 
 In the developer's report and in the drafts for the production access form, only errors with `fatal = true` count as crashes;
-the others appear separately as error reports.
+the others appear separately as error reports. A call with `fatal = true` waits up to 300 ms until the error is saved, because
+the runtime may end the process right after it.
 
-Each crash and error report also carries the state at that moment (a field that cannot be read is not sent):
+Each crash and error report also carries the [last steps](#what-is-recorded) and the state at that moment (a field that cannot
+be read is not sent):
 
 - `lowMemory`: whether the system was low on memory (`ActivityManager.MemoryInfo.lowMemory`)
 - `availableMemoryMb`: memory available on the device, in MB
 - `foreground`: whether the app was in front
 - `msSinceStart`: milliseconds since the SDK started in this process (not affected by the phone's clock)
+- `versionCode`, `versionName`: the app version it happened in
+- `thread`: the name of the thread; for `reportError`, the one that called it
+- `page`: the page in front, only with `DETAILED_STATS`
+
+A stack trace longer than 16,000 characters is shortened in the middle, so its last cause stays.
 
 ## License
 

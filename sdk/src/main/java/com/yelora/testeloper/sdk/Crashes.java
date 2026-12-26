@@ -1,5 +1,6 @@
 package com.yelora.testeloper.sdk;
 
+import java.util.List;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -20,7 +21,7 @@ final class Crashes {
         Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
             @Override
             public void uncaughtException(Thread thread, Throwable error) {
-                Core.recordCrash(error);
+                Core.recordCrash(thread, error);
                 if (previous != null) previous.uncaughtException(thread, error);
             }
         });
@@ -35,6 +36,14 @@ final class Crashes {
         Long availableMemoryMb;
         Boolean foreground;
         Long msSinceStart;
+        /** 0 when unknown. */
+        long versionCode;
+        String versionName;
+        String thread;
+        /** Only at the detailed level. */
+        String page;
+        /** The steps before it. */
+        List<Trail.Step> trail;
 
         void memory(boolean low, long availableBytes) {
             lowMemory = low;
@@ -51,7 +60,19 @@ final class Crashes {
             if (availableMemoryMb != null) crash.put("availableMemoryMb", availableMemoryMb.longValue());
             if (foreground != null) crash.put("foreground", foreground.booleanValue());
             if (msSinceStart != null) crash.put("msSinceStart", msSinceStart.longValue());
+            if (versionCode > 0) crash.put("versionCode", versionCode);
+            // Cut to what the API takes; put() leaves out a null.
+            crash.put("versionName", name(versionName, 64)).put("thread", name(thread, 100)).put("page", page);
+            try {
+                if (trail != null && !trail.isEmpty()) crash.put("trail", Trail.json(trail));
+            } catch (Throwable ignored) {
+                // An error without its steps is still worth reporting (memory may have run out).
+            }
             return crash;
+        }
+
+        private static String name(String value, int max) {
+            return value == null ? null : Text.limit(value.trim(), max, null);
         }
     }
 }

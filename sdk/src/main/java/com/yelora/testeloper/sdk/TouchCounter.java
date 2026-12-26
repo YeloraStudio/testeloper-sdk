@@ -45,7 +45,7 @@ final class TouchCounter implements Window.Callback {
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
         try {
-            if (event.getActionMasked() == MotionEvent.ACTION_DOWN && Core.isPaired()) Core.TRACKER.touched(event.getDownTime());
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN && Core.isPaired() && Core.TRACKER.touched(event.getDownTime())) Core.touched();
         } catch (Throwable ignored) {
         }
         return original.dispatchTouchEvent(event);

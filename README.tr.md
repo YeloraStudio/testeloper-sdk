@@ -18,7 +18,7 @@ Uygulamanızı Testeloper'a kaydetmeden önce ekleyin, üretime çıkmadan önce
 dependencyResolutionManagement { repositories { maven("https://jitpack.io") } }
 
 // app/build.gradle.kts
-dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.5.0") }
+dependencies { implementation("com.github.YeloraStudio:testeloper-sdk:0.6.0") }
 ```
 
 Bu kadar: anahtar yok, kod yok. SDK kendiliğinden başlar. Eşleştirme için uygulamanızın bir Testeloper testi olmalıdır: teste
@@ -35,6 +35,19 @@ dokunma sayısı (konum okunmaz: ne ekranın neresine ne de neye dokunulduğu), 
 durumu, Android'in uygulamayı neden kapattığı (Android 11 ve sonrası), kurulma ve güncellenme zamanları, uygulama ve SDK
 sürümleri, [Play güncelleme kontrolünün](#play-güncelleme-kontrolü) yanıtı. İletişim kutularındaki ve NativeActivity
 oyunlarındaki dokunmalar sayılmaz.
+
+SDK son 40 adımı da telefonda tutar (en fazla 6 KB). Adımlar yalnız bir çökme, hata ya da hata bildirimiyle birlikte
+gönderilir, tek başına hiç gönderilmez ve eşleşme anında başlar. Uygulama yeniden başladığında son 30 dakikanın adımları kalır;
+böylece uygulama yeniden açıldıktan sonra yapılan bir bildirim de çökmeden öncesini gösterir.
+
+- `DETAILED_STATS` olmadan: uygulamanın başlaması, öne gelmesi ve arka plana geçmesi; açılan activity'lerin sınıf adları; iki
+  adım arasındaki dokunma sayısı; belleğin azalması; önceki çökmeler ve yakalanan hatalar (yalnız türü). Uygulamanızın kendisinde
+  `ACCESS_NETWORK_STATE` izni varsa bağlantının 2 saniye ve daha uzun kopması ile geri gelmesi de (Android 7 ve sonrası). SDK bu
+  izni eklemez.
+- Yalnız `DETAILED_STATS` ile: adlandırdığınız sayfalar ve düğme basışları.
+
+Flutter, React Native, Unity ve tek activity'li öteki uygulamalarda `DETAILED_STATS` ayarını açıp sayfaları adlandırmanızı
+öneririz; yoksa adımlarda yalnız o tek activity'nin adı görünür.
 
 Testeloper, eski SDK'lı bir sürümü test satın alınmadan önce reddeder ve SDK `sdk_outdated` yazar (logcat etiketi
 `Testeloper`). Bağımlılık satırındaki sürümü güncelleyin.
@@ -97,14 +110,20 @@ işleyicisinden `fatal = true` ile çağırın, yakaladığınız hatalar için 
 - **Unity:** `Application.logMessageReceived` içinde `LogType.Exception` (yakalanmamış) için `true`.
 
 Geliştirici raporunda ve üretim erişimi formu taslaklarında yalnız `fatal = true` olanlar "çökme" sayılır; ötekiler ayrıca
-"hata bildirimi" olarak görünür.
+"hata bildirimi" olarak görünür. `fatal = true` ile yapılan çağrı, hata kaydedilene kadar en fazla 300 ms bekler; çünkü çalışma
+zamanı süreci hemen ardından kapatabilir.
 
-Her çökme ve hata bildirimi, olduğu anın durumunu da taşır (okunamayan alan gönderilmez):
+Her çökme ve hata bildirimi [son adımları](#kaydedilenler) ve olduğu anın durumunu da taşır (okunamayan alan gönderilmez):
 
 - `lowMemory`: sistem belleği azaldı mı (`ActivityManager.MemoryInfo.lowMemory`)
 - `availableMemoryMb`: cihazda kullanılabilir bellek, MB
 - `foreground`: uygulama o an ön planda mıydı
 - `msSinceStart`: SDK bu süreçte başlayalı geçen milisaniye (telefon saatinden etkilenmez)
+- `versionCode`, `versionName`: hatanın olduğu uygulama sürümü
+- `thread`: iş parçacığının adı; `reportError` için onu çağıranınki
+- `page`: öndeki sayfa, yalnız `DETAILED_STATS` ile
+
+16.000 karakterden uzun yığın izi ortasından kısaltılır, böylece son neden kalır.
 
 ## Lisans
 
