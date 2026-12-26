@@ -36,7 +36,7 @@ public final class PairActivity extends Activity {
                 Core.pair(code.trim(), new Core.PairCallback() {
                     @Override
                     public void done(boolean paired) {
-                        Toast.makeText(app, paired ? "Testeloper ile eşleşti" : "Eşleşme olmadı. Testeloper uygulamasından tekrar dene.", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(app, paired ? "Paired with Testeloper" : "Pairing failed. Try again from the Testeloper app.", Toast.LENGTH_SHORT).show();
                     }
                 });
                 // The app opens in its own task; this activity lives in a separate, empty one that goes away with it.

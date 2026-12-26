@@ -33,23 +33,23 @@ public class MainActivity extends Activity {
         status.setTextColor(0xFF424242);
         layout.addView(status);
 
-        layout.addView(button("İkinci ekran", new Runnable() {
+        layout.addView(button("Second screen", new Runnable() {
             @Override
             public void run() {
-                Testeloper.tap("ikinci_ekran");
+                Testeloper.tap("second_screen");
                 startActivity(new Intent(MainActivity.this, SecondActivity.class));
             }
         }));
-        layout.addView(button("Yakalanan hata bildir", new Runnable() {
+        layout.addView(button("Report a handled error", new Runnable() {
             @Override
             public void run() {
-                Testeloper.reportError("DemoError", "Kullanıcı demo hatası bildirdi", null);
+                Testeloper.reportError("DemoError", "The user reported a demo error", null);
             }
         }));
-        layout.addView(button("Çök", new Runnable() {
+        layout.addView(button("Crash", new Runnable() {
             @Override
             public void run() {
-                throw new IllegalStateException("Demo çökmesi");
+                throw new IllegalStateException("Demo crash");
             }
         }));
         // Android 15+ draws apps edge to edge: the frame takes the system bar insets, the layout keeps its own padding.
@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        status.setText("SDK " + Testeloper.VERSION + " · " + (Testeloper.isPaired() ? "Testeloper ile eşleşmiş" : "eşleşmemiş"));
+        status.setText("SDK " + Testeloper.VERSION + " · " + (Testeloper.isPaired() ? "paired with Testeloper" : "not paired"));
     }
 
     private Button button(String text, final Runnable action) {

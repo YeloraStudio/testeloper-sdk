@@ -1,13 +1,13 @@
 # One shared button that reports its own presses
 
+English | [Turkish](SHARED_BUTTON.tr.md)
+
 The recommended way to count button presses at the [detailed level](README.md#detailed-stats-optional). The app has one button
 class or component, the call to `Testeloper.tap` is written once inside it, and a button only gets its name:
 
 ```xml
 <com.example.app.AppButton app:statName="buy" ... />
 ```
-
-(Türkçe özet: [aşağıda](#türkçe).)
 
 **Your app already has a shared button?** Do not add a second one. Add a `statName` parameter and the reporting line to
 yours. The marked line in each example is all it takes.
@@ -27,6 +27,20 @@ data. Buttons in list rows share one name (`open product`), without the row's id
 The examples call the small helper files of [INSTALL_WITH_AI.md](INSTALL_WITH_AI.md), sections 4 and 5. Replace
 `com.example.app` with your package. For a button that cannot use the shared one, call `tap` in its click code
 ([one-off calls](#one-off-calls)).
+
+## Why the SDK does not detect presses by itself
+
+This is a deliberate choice:
+
+- **It would miss most frameworks.** Flutter, Compose and Unity draw their own buttons, so Android sees no button there, and
+  React Native views normally have no id to name them by. Only classic Android Views with an id would be covered.
+- **The counts would be approximate.** A touch is not always a press: the finger may slide off the button, or the touch may
+  start a scroll. Presses from a keyboard or TalkBack involve no such touch.
+- **It would read more than it should.** The SDK would have to read where the screen was touched and which view was there. It
+  never does; the only buttons it knows are the ones you name.
+
+The shared button below has none of these problems: it counts real presses, in every framework listed here, under names you
+chose.
 
 ## Android Views
 
@@ -327,17 +341,3 @@ this instead of using a shared button:
 ## Before production
 
 Keep the shared button and delete only its reporting line. The `statName` values left in the app then do nothing.
-
-## Türkçe
-
-Düğme basışlarını saymanın önerilen yolu: uygulamada tek bir ortak düğme sınıfı ya da bileşeni olsun, `Testeloper.tap` çağrısı
-yalnız onun içinde bir kez yazılsın. Düğmeyi kullanan yer sadece `statName` ile sabit bir ad verir.
-
-- Uygulamanızda zaten ortak bir düğme varsa yenisini eklemeyin; ona `statName` parametresini ve örneklerde
-  `the reporting line` diye işaretli satırı ekleyin.
-- Basış, düğmenin kendi işinden hemen önce bildirilir; bu yüzden düğmenin bulunduğu sayfaya yazılır. Sayfa takibi aynı kalır.
-- Devre dışı düğme ve adı olmayan düğme bildirim yapmaz. Ayrıntılı düzey kapalıyken `tap` hiçbir şey yapmaz.
-- Adı kodda siz yazın. Düğmenin üzerindeki yazıdan, çeviri metninden, yazılan metinden ya da içerikten almayın; bunlarda kişisel
-  veri olabilir.
-- Ortak düğmeyi kullanamayan yerde `tap` çağrısını tıklama kodunun ilk satırına yazın ([tek tek çağrılar](#one-off-calls)).
-- Üretime çıkmadan önce ortak düğme kalır, yalnız bildirim satırı silinir.

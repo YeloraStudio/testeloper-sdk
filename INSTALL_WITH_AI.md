@@ -4,7 +4,8 @@ You were given a link to this repository and asked to add the SDK to an Android 
 Every choice below has a default, so you can finish without asking anything. Where it says "stop and report", end your work
 and tell the developer what you found.
 
-The SDK measures how testers use an app during a Testeloper closed test. [README.md](README.md) describes what it records.
+Testeloper is a service where Android developers have their app tried by testers in a Google Play closed test. The SDK measures
+how those testers use the app. [README.md](README.md) describes what it records.
 
 ## 1. Rules
 
@@ -440,8 +441,8 @@ that switch on.
 - Default choice: every page the user can reach. Buttons: every button that uses the shared button below, the main ones first
   if there are more than 60; with one-off calls, up to three main buttons per page.
 
-Keep all calls in one file of the app (`TesteloperStats.kt`, `lib/testeloper.dart`, `testeloper.js`, `TesteloperBridge.cs`);
-the rest of the app calls that file, so removal is easy.
+Keep all calls in one file of the app (`TesteloperStats.java` for native activities, `TesteloperStats.kt` for Compose,
+`lib/testeloper.dart`, `testeloper.js`, `TesteloperBridge.cs`); the rest of the app calls that file, so removal is easy.
 
 **Buttons: one shared button**
 
@@ -617,8 +618,9 @@ Underneath, this is `new AndroidJavaClass("com.yelora.testeloper.sdk.Testeloper"
    `screen menu (not paired: not recorded)`. Pages taken automatically from activity names print nothing, and at the basic
    level there are no such lines.
 
-"Not paired" is normal on a developer's own phone. A local build that is not signed by Google Play also does not count as
-seen by Testeloper, so a line such as `Presence not accepted` is expected there.
+"Not paired" is normal on a developer's own phone: only a tester who takes part in a Testeloper test can pair an install. A
+local build that is not signed by Google Play also does not count as seen by Testeloper, so a line such as
+`Presence not accepted` is expected there.
 
 ## 7. What to tell the developer at the end
 
