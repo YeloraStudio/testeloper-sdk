@@ -72,8 +72,94 @@ Calling `tap` in a single button's click code works too. The SDK does not detect
 [here is why](SHARED_BUTTON.md#why-the-sdk-does-not-detect-presses-by-itself).
 
 Names are 1 to 40 characters (letters, digits, space, `_ . - /`); other names are ignored. At most 60 pages and 60 buttons are
-kept per session. Use fixed names, never ids, e-mail addresses, names or typed text. Never collected: text on the screen, typed
-text, screenshots, screen recordings, touch positions.
+kept per session. Use fixed names, never ids, e-mail addresses, names or typed text. Never collected: text on the screen, text
+typed into your app, screen recordings, touch positions. A screenshot is sent only when a tester attaches it to a
+[bug report](#bug-reports-from-testers-optional).
+
+## Bug reports from testers (optional)
+
+Testers can report a bug to you from inside your app. A small screen opens over it, where they write what went wrong. The report
+reaches you with the app version, the phone's memory state and the [last steps](#what-is-recorded). A picture of the app's screen
+is attached only when the tester ticks the box for it. Works on paired installs only.
+
+There are two ways to open the screen; use either or both.
+
+**Shaking the phone.** Off by default. Turn it on in your manifest, inside `<application>`:
+
+```xml
+<meta-data android:name="com.yelora.testeloper.SHAKE_TO_REPORT" android:value="true" />
+```
+
+When it is on, the Testeloper app tells the testers of that build that they can shake the phone. The accelerometer runs only
+while your app is in front on a paired install; with the switch off it is never used.
+
+**A button in your app.** `Testeloper.reportBug()` opens the same screen, whether the switch is on or not.
+
+Kotlin:
+
+```kotlin
+import com.yelora.testeloper.sdk.Testeloper
+
+reportButton.setOnClickListener { Testeloper.reportBug() }
+```
+
+Java:
+
+```java
+import com.yelora.testeloper.sdk.Testeloper;
+
+reportButton.setOnClickListener(v -> Testeloper.reportBug());
+```
+
+Flutter, in `configureFlutterEngine` of `MainActivity`, and in Dart:
+
+```kotlin
+MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "testeloper_report").setMethodCallHandler { _, result ->
+    Testeloper.reportBug()
+    result.success(null)
+}
+```
+
+```dart
+TextButton(
+  onPressed: () => const MethodChannel('testeloper_report').invokeMethod<void>('reportBug'),
+  child: const Text('Report a bug'),
+)
+```
+
+React Native, in a native module named `Testeloper` ([how to add one](INSTALL_WITH_AI.md#react-native)), and in JavaScript:
+
+```kotlin
+@ReactMethod
+fun reportBug() {
+    Testeloper.reportBug()
+}
+```
+
+```jsx
+<Button title="Report a bug" onPress={() => NativeModules.Testeloper?.reportBug()} />
+```
+
+Unity, as the click handler of a button:
+
+```csharp
+public void OnReportBug()
+{
+#if UNITY_ANDROID && !UNITY_EDITOR
+    using (var sdk = new AndroidJavaClass("com.yelora.testeloper.sdk.Testeloper")) sdk.CallStatic("reportBug");
+#endif
+}
+```
+
+**Games that use shaking or tilting:** leave the switch off and call `reportBug()` from a menu.
+
+- The screen is in the language of the Testeloper app (Turkish or English). Until that is known it follows the phone's language,
+  and is English on phones in any other language.
+- The picture is taken when the screen opens. Windows with `FLAG_SECURE` and secure surfaces are never in it. A dialog of your app
+  is a separate window, so it is missing from the picture too.
+- Without a connection the report waits on the phone, at most 5 of them. The picture is a JPEG of at most 150 KB.
+- The SDK never makes screen recordings and needs no new permission.
+- Before you use this, add the answers in [DATA_SAFETY.md](DATA_SAFETY.md#bug-reports-from-testers) to your Data safety form.
 
 ## Play update check
 
@@ -99,6 +185,7 @@ Testeloper.reportError(type, message, stackTrace);        // an error the app ha
 Testeloper.reportError(type, message, stackTrace, fatal); // fatal = true: the app died of it (counted as a crash)
 Testeloper.screen(name);                                  // detailed stats: the page the user is on
 Testeloper.tap(name);                                     // detailed stats: a button press
+Testeloper.reportBug();                                   // opens the bug report screen
 ```
 
 The SDK records uncaught Java exceptions itself, as crashes. In runtimes Java does not see, call `reportError` with

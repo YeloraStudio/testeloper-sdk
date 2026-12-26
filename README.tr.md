@@ -75,7 +75,94 @@ Tek bir düğmenin tıklama kodunda `tap` çağırmak da olur. SDK basışları 
 
 Adlar 1 ile 40 karakterdir (harf, rakam, boşluk, `_ . - /`); başka adlar yok sayılır. Oturum başına en fazla 60 sayfa ve
 60 düğme tutulur. Sabit adlar kullanın; kimlik, e-posta, isim ya da yazılan metin koymayın. Hiç toplanmayanlar: ekrandaki
-metinler, yazılan metinler, ekran görüntüsü, ekran kaydı, dokunma konumu.
+metinler, uygulamanıza yazılan metinler, ekran kaydı, dokunma konumu. Ekran görüntüsü yalnız tester onu bir
+[hata bildirimine](#testerlardan-hata-bildirimi-isteğe-bağlı) eklerse gönderilir.
+
+## Testerlardan hata bildirimi (isteğe bağlı)
+
+Testerlar size uygulamanızın içinden hata bildirebilir. Uygulamanın üstünde küçük bir ekran açılır, tester ne olduğunu yazar.
+Bildirim size uygulama sürümü, telefonun bellek durumu ve [son adımlarla](#kaydedilenler) birlikte ulaşır. Uygulama ekranının
+görüntüsü yalnız tester kutuyu işaretlerse eklenir. Yalnız eşleşmiş kurulumlarda çalışır.
+
+Ekranı açmanın iki yolu vardır; birini ya da ikisini birden kullanın.
+
+**Telefonu sallamak.** Varsayılan olarak kapalıdır. Manifestte `<application>` içinde açın:
+
+```xml
+<meta-data android:name="com.yelora.testeloper.SHAKE_TO_REPORT" android:value="true" />
+```
+
+Açıkken Testeloper uygulaması, o sürümü deneyen testerlara telefonu sallayabileceklerini söyler. İvmeölçer yalnız eşleşmiş
+kurulumda, uygulamanız öndeyken çalışır; ayar kapalıyken hiç kullanılmaz.
+
+**Uygulamanızda bir düğme.** `Testeloper.reportBug()` aynı ekranı açar; ayarın açık olması gerekmez.
+
+Kotlin:
+
+```kotlin
+import com.yelora.testeloper.sdk.Testeloper
+
+reportButton.setOnClickListener { Testeloper.reportBug() }
+```
+
+Java:
+
+```java
+import com.yelora.testeloper.sdk.Testeloper;
+
+reportButton.setOnClickListener(v -> Testeloper.reportBug());
+```
+
+Flutter: `MainActivity` içindeki `configureFlutterEngine` ve Dart tarafı:
+
+```kotlin
+MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "testeloper_report").setMethodCallHandler { _, result ->
+    Testeloper.reportBug()
+    result.success(null)
+}
+```
+
+```dart
+TextButton(
+  onPressed: () => const MethodChannel('testeloper_report').invokeMethod<void>('reportBug'),
+  child: const Text('Hata bildir'),
+)
+```
+
+React Native: `Testeloper` adlı yerel modül ([nasıl eklenir, İngilizce](INSTALL_WITH_AI.md#react-native)) ve JavaScript tarafı:
+
+```kotlin
+@ReactMethod
+fun reportBug() {
+    Testeloper.reportBug()
+}
+```
+
+```jsx
+<Button title="Hata bildir" onPress={() => NativeModules.Testeloper?.reportBug()} />
+```
+
+Unity: bir düğmenin tıklama işleyicisi olarak:
+
+```csharp
+public void OnReportBug()
+{
+#if UNITY_ANDROID && !UNITY_EDITOR
+    using (var sdk = new AndroidJavaClass("com.yelora.testeloper.sdk.Testeloper")) sdk.CallStatic("reportBug");
+#endif
+}
+```
+
+**Sallama ya da eğme kullanan oyunlar:** ayarı kapalı bırakın ve `reportBug()` çağrısını bir menüden yapın.
+
+- Ekran, Testeloper uygulamasının dilindedir (Türkçe ya da İngilizce). Bu dil henüz bilinmiyorsa telefonun dili kullanılır;
+  telefon başka bir dildeyse ekran İngilizce açılır.
+- Görüntü, ekran açılırken alınır. `FLAG_SECURE` kullanan pencereler ve güvenli yüzeyler görüntüye hiç girmez. Uygulamanızın
+  açtığı iletişim kutusu ayrı bir pencere olduğu için o da görüntüde yer almaz.
+- Bağlantı yoksa bildirim telefonda bekler, en fazla 5 tane. Görüntü en fazla 150 KB'lık bir JPEG dosyasıdır.
+- SDK hiçbir zaman ekran kaydı almaz ve yeni bir izin istemez.
+- Kullanmadan önce [DATA_SAFETY.tr.md](DATA_SAFETY.tr.md#testerlardan-hata-bildirimi) dosyasındaki yanıtları Veri güvenliği
+  formunuza ekleyin.
 
 ## Play güncelleme kontrolü
 
@@ -100,6 +187,7 @@ Testeloper.reportError(type, message, stackTrace);        // uygulamanın yakala
 Testeloper.reportError(type, message, stackTrace, fatal); // fatal = true: uygulama bu yüzden kapandı (çökme sayılır)
 Testeloper.screen(name);                                  // ayrıntılı istatistik: kullanıcının bulunduğu sayfa
 Testeloper.tap(name);                                     // ayrıntılı istatistik: düğme basışı
+Testeloper.reportBug();                                   // hata bildirme ekranını açar
 ```
 
 Yakalanmamış Java istisnalarını SDK kendisi kaydeder (çökme). Java'nın görmediği çalışma zamanlarında yakalanmamış hata

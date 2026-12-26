@@ -22,6 +22,8 @@ final class Lifecycle implements Application.ActivityLifecycleCallbacks {
     /** Main thread only: the activity in front and its name, known while unpaired too so that the steps can start with it. */
     private WeakReference<Activity> front = new WeakReference<>(null);
     private String frontName;
+    /** Main thread only: the activity of the app the user can use right now; empty while one of ours is in front. */
+    private WeakReference<Activity> resumed = new WeakReference<>(null);
     /** Main thread only: what the steps last said, that the app is in front or not. */
     private boolean saidInFront;
     /** Main thread only: wall clock when the last activity stopped. */
@@ -30,9 +32,19 @@ final class Lifecycle implements Application.ActivityLifecycleCallbacks {
     private Lifecycle() {
     }
 
+    /** The SDK's own activities are not part of the app: no session, page, touch or step comes from them, and no shake. */
+    private static boolean isOurs(Activity activity) {
+        return activity instanceof PairActivity || activity instanceof ReportActivity;
+    }
+
+    /** Main thread. Null when the app is not in front, or one of our own activities is. */
+    Activity resumed() {
+        return resumed.get();
+    }
+
     @Override
     public void onActivityStarted(Activity activity) {
-        if (activity instanceof PairActivity) return;
+        if (isOurs(activity)) return;
         try {
             boolean cameToFront = !Core.TRACKER.inForeground();
             SessionTracker.Session finished = Core.TRACKER.activityStarted(activity.getClass().getName(), System.currentTimeMillis(), SystemClock.elapsedRealtime());
@@ -73,7 +85,7 @@ final class Lifecycle implements Application.ActivityLifecycleCallbacks {
 
     @Override
     public void onActivityStopped(Activity activity) {
-        if (activity instanceof PairActivity) return;
+        if (isOurs(activity)) return;
         try {
             Core.TRACKER.activityStopped(SystemClock.elapsedRealtime());
             leftAt = System.currentTimeMillis();
@@ -116,6 +128,7 @@ final class Lifecycle implements Application.ActivityLifecycleCallbacks {
         Core.TRACKER.recordingStarted(SystemClock.elapsedRealtime());
         firstSteps();
         if (Core.TRACKER.inForeground()) Core.startCheckpoints();
+        Reporter.paired(true);
     }
 
     /** What is in front now; it was there before anything was recorded. */
@@ -136,7 +149,7 @@ final class Lifecycle implements Application.ActivityLifecycleCallbacks {
     /** Also after the first screen of this process: if the app is still alive a moment later, it opened. */
     @Override
     public void onActivityResumed(Activity activity) {
-        if (activity instanceof PairActivity) return;
+        if (isOurs(activity)) return;
         try {
             TouchCounter.install(activity);
         } catch (Throwable ignored) {
@@ -146,6 +159,8 @@ final class Lifecycle implements Application.ActivityLifecycleCallbacks {
             shown(activity, false);
         } catch (Throwable ignored) {
         }
+        resumed = new WeakReference<>(activity);
+        Reporter.inFront(true);
         if (firstScreenSeen) return;
         firstScreenSeen = true;
         Core.MAIN.postDelayed(new Runnable() {
@@ -158,6 +173,10 @@ final class Lifecycle implements Application.ActivityLifecycleCallbacks {
 
     @Override
     public void onActivityPaused(Activity activity) {
+        // With two windows side by side another activity of the app may have taken over already.
+        if (isOurs(activity) || resumed.get() != activity) return;
+        resumed = new WeakReference<>(null);
+        Reporter.inFront(false);
     }
 
     @Override

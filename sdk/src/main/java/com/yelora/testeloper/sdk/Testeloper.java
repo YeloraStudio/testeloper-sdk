@@ -11,6 +11,11 @@ import android.app.Application;
  * where or on what. A crash or a reported error also carries the last steps before it, such as activities opened. Pages and buttons are recorded only when the app's manifest sets
  * {@code com.yelora.testeloper.DETAILED_STATS} to {@code true}; see {@link #screen(String)} and {@link #tap(String)}.
  * On-screen text and typed text are never read. Everything runs on its own background thread, and it never throws into the app.
+ *
+ * <p>Testers can report a bug from inside the app, on a screen that opens with {@link #reportBug()} or, when the manifest sets
+ * {@code com.yelora.testeloper.SHAKE_TO_REPORT} to {@code true}, by shaking the phone. Such a report carries what the tester
+ * writes there, how the app stood with the last steps and, only when the tester ticks the box, the picture of the app's
+ * screen taken when the report was opened. No picture is taken at any other moment, and no screen recording ever.
  */
 public final class Testeloper {
     /** Sent with every report so the platform knows which SDK build produced the data. */
@@ -85,5 +90,14 @@ public final class Testeloper {
      */
     public static void reportError(String type, String message, String stackTrace, boolean fatal) {
         Core.reportError(type, message, stackTrace, fatal);
+    }
+
+    /**
+     * Opens the screen on which the tester reports a bug to you, for example from a menu entry of your app. It works
+     * whether or not {@code com.yelora.testeloper.SHAKE_TO_REPORT} is set. Does nothing unless this install is paired and
+     * an activity of the app is in front. Any thread; never throws.
+     */
+    public static void reportBug() {
+        Reporter.request();
     }
 }

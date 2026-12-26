@@ -63,6 +63,7 @@ final class Core {
     private static EventQueue queue;
     private static OpenSessionStore openSession;
     private static TrailStore trailStore;
+    private static BugReportQueue reports;
     /** Worker thread only. */
     private static final PlayUpdate PLAY_UPDATE = new PlayUpdate();
     private static boolean started;
@@ -95,6 +96,14 @@ final class Core {
     private static volatile long trailSavedAt;
     /** Whether the app asked for pages and taps; null until the SDK started and read it. */
     private static volatile Boolean detailedStats;
+    /** Whether the app asked for the report screen to open on a shake. */
+    private static volatile boolean shakeToReport;
+    /** Held while a pairing replaces the one before and while a bug report is saved, so none ends up under the wrong one. */
+    private static final Object REPORTS = new Object();
+    /** The report just sent, whose tester waits to hear how it went. */
+    private static volatile Reporter.Answer awaited;
+    /** Worker thread only: the server is older than this SDK and does not take bug reports. */
+    private static boolean reportsUnknown;
     private static final AtomicBoolean WARNED_OFF = new AtomicBoolean();
     private static final AtomicBoolean WARNED_NAME = new AtomicBoolean();
 
@@ -117,6 +126,8 @@ final class Core {
             TRACKER.setDetailed(detailed);
             TRACKER.setVersionCode(versionCode);
             detailedStats = detailed;
+            shakeToReport = Config.shakeToReport(application);
+            if (shakeToReport) Reporter.listenForShakes(application);
             Crashes.install();
             application.registerActivityLifecycleCallbacks(Lifecycle.INSTANCE);
             run(new Runnable() {
@@ -140,6 +151,8 @@ final class Core {
         SharedPreferences prefs = prefs();
         if (prefs.getString("installId", null) == null) prefs.edit().putString("installId", UUID.randomUUID().toString()).apply();
         loaded = true;
+        // Left by a process that died with the report screen open.
+        Reporter.deletePicture(app);
         // Left by a process that died before its report got out.
         sendStartCrash();
         if (prefs.getString("token", null) != null) {
@@ -367,6 +380,8 @@ final class Core {
                 }
                 if (ok) {
                     PLAY_UPDATE.reset();
+                    // The new pairing gets a first upload of its own, even with nothing queued.
+                    sentOnce = false;
                     becamePaired(true);
                 }
                 final boolean result = ok;
@@ -407,22 +422,26 @@ final class Core {
         queue().clear();
         openSession().clear();
         clearTrail();
-        earlierUse = true;
-        pairing++;
-        // Committed before reporting anything.
-        prefs().edit()
-            .putString("token", token)
-            .putLong("pairedAt", System.currentTimeMillis())
-            .putBoolean("signed", signed)
-            .putLong("sequence", 0)
-            .commit();
+        synchronized (REPORTS) {
+            reports().clear();
+            earlierUse = true;
+            pairing++;
+            // Committed before reporting anything. Null removes the language of the tester before.
+            prefs().edit()
+                .putString("token", token)
+                .putLong("pairedAt", System.currentTimeMillis())
+                .putBoolean("signed", signed)
+                .putLong("sequence", 0)
+                .putString("language", language(response))
+                .commit();
+        }
         Log.i(TAG, "Paired with the test platform (" + (signed ? "signed" : "unsigned") + ")");
         return true;
     }
 
     /** The platform retired this install (paired again elsewhere): stop sending. */
     private static void revoked() {
-        prefs().edit().remove("token").remove("signed").apply();
+        prefs().edit().remove("token").remove("signed").remove("language").apply();
         InstallKey.delete();
         paired = false;
         Signals.stop(app);
@@ -431,11 +450,21 @@ final class Core {
         } catch (Throwable t) {
             Log.w(TAG, "Ignored: " + t);
         }
+        try {
+            synchronized (REPORTS) {
+                reports().clear();
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Ignored: " + t);
+        }
+        // Whichever upload was refused: the report the tester just sent will not go out any more.
+        tellTester(ReportTexts.FAILED);
         MAIN.post(new Runnable() {
             @Override
             public void run() {
                 TRACKER.recordingStopped();
                 stepsStarted = false;
+                Reporter.paired(false);
                 // Again: a step may have come in while the worker cleared it.
                 TRAIL.clear();
             }
@@ -620,6 +649,70 @@ final class Core {
         }
     }
 
+    // ---- Bug reports ----
+
+    static Application app() {
+        return app;
+    }
+
+    /** The language of the Testeloper app, as the platform last said; null when unknown. */
+    static String language() {
+        return prefs().getString("language", null);
+    }
+
+    /** Null unless the answer names a language there are texts for. */
+    private static String language(Http.Response response) {
+        return response.body == null ? null : ReportTexts.known(response.body.optString("language", ""));
+    }
+
+    /** Tells one pairing from another, also after a restart. Any thread. */
+    static long pairedAt() {
+        return prefs().getLong("pairedAt", 0);
+    }
+
+    /** What a bug report says about this very moment; the text and the picture come later. */
+    static JSONObject startReport() throws Exception {
+        long at = System.currentTimeMillis();
+        // Steps from before a new pairing belong to nobody's test.
+        Crashes.State state = state(null, !earlierUse);
+        return state.writeTo(new JSONObject()
+            .put("clientId", UUID.randomUUID().toString())
+            .put("at", Iso.format(at))
+            .put("sdkVersion", Testeloper.VERSION));
+    }
+
+    /**
+     * Any thread but the main one. Returns once the report is on disk; the answer is told when the server gives one. Throws
+     * when it could not be saved, or belongs to a pairing that is no longer there.
+     */
+    static void sendReport(JSONObject report, long reportPairedAt, Reporter.Answer answer) throws Exception {
+        synchronized (REPORTS) {
+            if (!paired || pairedAt() != reportPairedAt) throw new IllegalStateException("No longer paired");
+            reports().add(report);
+            awaited = answer;
+        }
+        flushLater();
+    }
+
+    /** Worker thread. Says how the report just sent went, if this is the one. */
+    private static void tellTester(String clientId, String text) {
+        Reporter.Answer answer = awaited;
+        if (answer != null && answer.clientId.equals(clientId)) tellTester(text);
+    }
+
+    /** Worker thread. Says how the report just sent went, if one is still waited for. */
+    private static void tellTester(final String text) {
+        final Reporter.Answer answer = awaited;
+        if (answer == null) return;
+        awaited = null;
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                answer.tell(text);
+            }
+        });
+    }
+
     // ---- Steps before an error ----
 
     static boolean recordsSteps() {
@@ -779,11 +872,18 @@ final class Core {
 
     /** Worker thread only. On failure, retries a few times while the process lives; the queue is on disk anyway. */
     private static void flush() {
-        boolean ok;
+        boolean ok = true;
         try {
             ok = upload();
         } catch (Throwable t) {
             Log.i(TAG, "Upload failed (offline?): " + t);
+            ok = false;
+        }
+        // On their own: neither the events nor the bug reports wait for the others to get through.
+        try {
+            ok &= uploadReports();
+        } catch (Throwable t) {
+            Log.i(TAG, "Bug report not sent yet (offline?): " + t);
             ok = false;
         }
         if (ok) {
@@ -831,14 +931,53 @@ final class Core {
             .put("sdkVersion", Testeloper.VERSION)
             .put("sessions", part.sessions)
             .put("crashes", part.crashes)
-            .put("exits", part.exits);
+            .put("exits", part.exits)
+            // The Testeloper app tells testers that they can shake only where it works.
+            .put("shakeToReport", shakeToReport && ShakeListener.available(app));
         // Left out while unknown.
         if (update != null) body.put("playUpdate", update.json());
         Http.Response response = http.post("/api/v1/sdk/events", body, token, SIGNER);
         if (response.ok()) sentOnce = true;
         else if (response.code != 401) Log.w(TAG, "Upload refused: HTTP " + response.code);
         if (response.ok() || response.code == 400) PLAY_UPDATE.delivered();
+        String language = response.ok() ? language(response) : null;
+        if (language != null && !language.equals(language())) prefs().edit().putString("language", language).apply();
         return response.code;
+    }
+
+    /** Oldest first; one that has to wait does not hold up the next. False when it is worth trying again soon. */
+    private static boolean uploadReports() throws Exception {
+        if (http == null || reportsUnknown) return true;
+        boolean settled = true;
+        for (String id : reports().ids()) {
+            String token = prefs().getString("token", null);
+            if (token == null) return true;
+            JSONObject report = reports().get(id);
+            if (report == null) continue;
+            Http.Response response = http.post("/api/v1/sdk/bug-reports", report, token, SIGNER);
+            String error = response.body == null ? "" : response.body.optString("code", "");
+            BugReportQueue.Next next = BugReportQueue.after(response.code, error);
+            if (next == BugReportQueue.Next.DONE) {
+                reports().remove(id);
+                tellTester(id, ReportTexts.SENT);
+                continue;
+            }
+            // Only the code: the server's words may repeat the tester's.
+            Log.w(TAG, "Bug report not accepted: HTTP " + response.code + " " + error);
+            if (next == BugReportQueue.Next.DROP) {
+                reports().remove(id);
+                tellTester(id, ReportTexts.FAILED);
+            } else if (next == BugReportQueue.Next.REVOKED) {
+                revoked();
+                return true;
+            } else if (next == BugReportQueue.Next.NEXT_START) {
+                reportsUnknown = true;
+                return settled;
+            } else {
+                settled = false;
+            }
+        }
+        return settled;
     }
 
     /**
@@ -882,6 +1021,11 @@ final class Core {
     private static synchronized TrailStore trailStore() {
         if (trailStore == null) trailStore = new TrailStore(new File(dir(), "trail.json"));
         return trailStore;
+    }
+
+    private static synchronized BugReportQueue reports() {
+        if (reports == null) reports = new BugReportQueue(new File(dir(), "reports"));
+        return reports;
     }
 
     private static File dir() {

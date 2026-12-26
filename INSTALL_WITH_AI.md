@@ -9,12 +9,13 @@ how those testers use the app. [README.md](README.md) describes what it records.
 
 ## 1. Rules
 
-- Add the SDK only to the build that goes to the closed-test track. It is removed before production (section 8).
+- Add the SDK only to the build that goes to the closed-test track. It is removed before production (section 9).
   Default: a plain `implementation` dependency in the working copy the closed-test build is made from. If the project already
   has a product flavor used only for closed testing and you add no code, use `<flavor>Implementation` instead.
 - Use the version written in [README.md](README.md) (currently `0.6.0`).
 - Detailed stats stay OFF unless the developer asked for page or button statistics. If they asked for pages only, add no
   `tap` calls.
+- Bug reports from testers (section 6) stay OFF unless the developer said yes to them.
 - Never publish, upload or push. Commit only if the developer asked for commits.
 - Do not change signing, `applicationId`, `minSdk`, the version code or unrelated files.
 - The SDK needs `minSdk` 21 or higher. If the app's is lower, stop and report it.
@@ -163,12 +164,13 @@ the `maven` line inside `allprojects { repositories { ... } }` there.
 The SDK is an ordinary Android library. Add its AAR to the Android build together with its Maven dependencies (the SDK's POM
 lists `com.google.android.play:app-update:2.1.0`, which brings Google Play services and AndroidX libraries). The files are at
 `https://jitpack.io/com/github/YeloraStudio/testeloper-sdk/0.6.0/`. Use the tool's own way of adding a Maven library. The
-calls in sections 4 and 5 are the static Java methods of `com.yelora.testeloper.sdk.Testeloper`:
+calls in sections 4, 5 and 6 are the static Java methods of `com.yelora.testeloper.sdk.Testeloper`:
 
 ```java
 Testeloper.reportError(String type, String message, String stackTrace, boolean fatal);
 Testeloper.screen(String name);
 Testeloper.tap(String name);
+Testeloper.reportBug();
 ```
 
 If the tool cannot add a Maven library with its dependencies, stop and report it.
@@ -595,7 +597,64 @@ Buttons: [shared button](SHARED_BUTTON.md#react-native). One-off, in a press han
 opens. Buttons: [shared button](SHARED_BUTTON.md#unity); one-off, `TesteloperBridge.Tap("play")` in a button handler.
 Underneath, this is `new AndroidJavaClass("com.yelora.testeloper.sdk.Testeloper").CallStatic("screen", "menu")`.
 
-## 6. Check the work
+## 6. Optional: bug reports from testers
+
+Testers can report a bug to the developer on a small screen inside the app. It opens by shaking the phone, by a button of the
+app, or both. [README.md](README.md#bug-reports-from-testers-optional) describes what a report contains.
+
+**Ask the developer first:** do they want this, and by shaking, by a button, or both? Say that the Data safety form needs more
+answers then ([DATA_SAFETY.md](DATA_SAFETY.md#bug-reports-from-testers)). Never turn it on without asking. Without an answer, skip
+this section and mention the feature in your report.
+
+If the app is a game that uses shaking or tilting, advise against shaking: leave the switch off and add a button to a menu.
+
+**Shaking.** Add this line inside `<application>` of the app module's `src/main/AndroidManifest.xml` (Unity: the manifest named in
+section 5). No code is needed:
+
+```xml
+<meta-data android:name="com.yelora.testeloper.SHAKE_TO_REPORT" android:value="true" />
+```
+
+**A button.** It opens the same screen and does not need the line above. Put it where the developer wants it, for example in the
+settings or the menu, and give it a label in the app's language. On an install that is not paired it does nothing, so show it
+only when `Testeloper.isPaired()` is true if the app can ask for that easily.
+
+- Kotlin and Java: call `Testeloper.reportBug()` in the click handler.
+- Flutter: in `TesteloperChannel.kt` add a line to the `when`, and in `lib/testeloper.dart` a function; call it in `onPressed`:
+
+  ```kotlin
+  "reportBug" -> Testeloper.reportBug()
+  ```
+
+  ```dart
+  void testeloperReportBug() => _call('reportBug', const {});
+  ```
+
+- React Native: add a method to `TesteloperModule` and an export to `testeloper.js`; call it in `onPress`:
+
+  ```kotlin
+  @ReactMethod
+  fun reportBug() {
+      Testeloper.reportBug()
+  }
+  ```
+
+  ```js
+  export function reportBug() {
+    native?.reportBug();
+  }
+  ```
+
+- Unity: add a method to `TesteloperBridge.cs` and call it from the button's click handler:
+
+  ```csharp
+  public static void ReportBug()
+  {
+      Call("reportBug");
+  }
+  ```
+
+## 7. Check the work
 
 1. Build the app the way the project builds it (`./gradlew :app:assembleDebug`, `flutter build apk --debug`,
    `npx react-native build-android`, a Unity or .NET build). If you cannot build, say so in your report.
@@ -623,22 +682,23 @@ Underneath, this is `new AndroidJavaClass("com.yelora.testeloper.sdk.Testeloper"
 local build that is not signed by Google Play also does not count as seen by Testeloper, so a line such as
 `Presence not accepted` is expected there.
 
-## 7. What to tell the developer at the end
+## 8. What to tell the developer at the end
 
 - The files you changed or added.
 - The level in use: basic or detailed.
 - At the detailed level: the button names, and whether they come from a shared button or from one-off calls.
+- Whether testers can report bugs from inside the app, and how: shaking, a button, or not turned on.
 - Fill in Play Console's Data safety form and privacy policy for that level: the steps and the sentence are in
-  [DATA_SAFETY.md](DATA_SAFETY.md).
+  [DATA_SAFETY.md](DATA_SAFETY.md). With bug reports turned on, also its section about them.
 - Upload the build to the **closed testing** track (not internal testing), with a higher version code than the last upload.
 - Then install the app from Google Play on a phone and open it once.
-- Remove the SDK before going to production (section 8).
+- Remove the SDK before going to production (section 9).
 - Anything you could not build or check.
 
-## 8. Removal before production
+## 9. Removal before production
 
-1. Delete the dependency line, the JitPack repository line, the `DETAILED_STATS` manifest line, the files you added and every
-   call into them. A shared button stays: delete only its reporting line. Keep `android.useAndroidX=true` if
+1. Delete the dependency line, the JitPack repository line, the `DETAILED_STATS` and `SHAKE_TO_REPORT` manifest lines, the files
+   you added, every call into them and the bug report button. A shared button stays: delete only its reporting line. Keep `android.useAndroidX=true` if
    other libraries need AndroidX.
 2. Build the app.
 3. Once no build with the SDK is active on any track (internal, closed, open or production), update the Data safety form and

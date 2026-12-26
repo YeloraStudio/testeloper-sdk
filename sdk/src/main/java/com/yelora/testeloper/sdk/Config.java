@@ -10,6 +10,7 @@ final class Config {
     static final String DEFAULT_API_URL = "https://testeloper-api.kemalkondakci.me";
     private static final String PREFIX = "com.yelora.testeloper.";
     static final String DETAILED_STATS = PREFIX + "DETAILED_STATS";
+    private static final String SHAKE_TO_REPORT = PREFIX + "SHAKE_TO_REPORT";
 
     final String apiUrl;
 
@@ -32,6 +33,12 @@ final class Config {
     static boolean detailedStats(Context context) {
         Bundle meta = metaData(context);
         return meta != null && meta.getBoolean(DETAILED_STATS, false);
+    }
+
+    /** Shaking the phone opens the bug report screen only when the manifest says {@code true}. */
+    static boolean shakeToReport(Context context) {
+        Bundle meta = metaData(context);
+        return meta != null && meta.getBoolean(SHAKE_TO_REPORT, false);
     }
 
     private static Bundle metaData(Context context) {
