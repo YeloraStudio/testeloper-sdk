@@ -5,6 +5,8 @@ import android.annotation.TargetApi;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.content.res.ColorStateList;
+import android.content.res.TypedArray;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Build;
@@ -86,6 +88,11 @@ public final class ReportActivity extends Activity {
 
         TextView heading = new TextView(this);
         heading.setTextAppearance(this, android.R.style.TextAppearance_DeviceDefault_DialogWindowTitle);
+        // Samsung's Android 8 draws that style in a light grey that looks disabled.
+        TypedArray theme = obtainStyledAttributes(new int[] {android.R.attr.textColorPrimary});
+        ColorStateList colour = theme.getColorStateList(0);
+        theme.recycle();
+        if (colour != null) heading.setTextColor(colour);
         heading.setText(title);
         if (Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         column.addView(heading);
@@ -99,19 +106,20 @@ public final class ReportActivity extends Activity {
 
         Bitmap preview = preview();
         if (preview != null) {
-            ImageView image = new ImageView(this);
-            image.setImageBitmap(preview);
-            image.setAdjustViewBounds(true);
-            image.setMaxHeight(dp(180));
-            image.setContentDescription(texts.get(ReportTexts.PICTURE));
-            LinearLayout.LayoutParams place = below(12);
-            place.width = ViewGroup.LayoutParams.WRAP_CONTENT;
-            column.addView(image, place);
+            // Above the preview: the screen starts with the keyboard open, which leaves no room for both.
             attach = new CheckBox(this);
             attach.setId(ID_ATTACH);
             attach.setText(texts.get(ReportTexts.ATTACH));
             attach.setMinHeight(dp(48));
             column.addView(attach, below(0));
+            ImageView image = new ImageView(this);
+            image.setImageBitmap(preview);
+            image.setAdjustViewBounds(true);
+            image.setMaxHeight(dp(180));
+            image.setContentDescription(texts.get(ReportTexts.PICTURE));
+            LinearLayout.LayoutParams place = below(0);
+            place.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+            column.addView(image, place);
         }
 
         TextView notice = new TextView(this);
