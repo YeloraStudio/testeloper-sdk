@@ -437,10 +437,30 @@ that switch on.
 - Fixed names that you write, such as `menu`, `checkout`, `buy`. Never put ids, e-mail addresses, names or typed text in a
   name. Use the route pattern, never the filled-in arguments.
 - At most 60 pages and 60 buttons are kept per session.
-- Default choice: every page the user can reach, and up to three main buttons per page.
+- Default choice: every page the user can reach. Buttons: every button that uses the shared button below, the main ones first
+  if there are more than 60; with one-off calls, up to three main buttons per page.
 
 Keep all calls in one file of the app (`TesteloperStats.kt`, `lib/testeloper.dart`, `testeloper.js`, `TesteloperBridge.cs`);
 the rest of the app calls that file, so removal is easy.
+
+**Buttons: one shared button**
+
+Report presses from one shared button instead of from every click handler. The code for each framework is in
+[SHARED_BUTTON.md](SHARED_BUTTON.md). First add the helper file and the page tracking for the framework below, then:
+
+1. Search the app for a button class or component of its own that many screens use (names such as `AppButton`,
+   `PrimaryButton`, `CustomButton`; in Unity also a button prefab).
+2. If there is one, use it: add an optional `statName` parameter and the reporting line to it, and pass a name where it is used.
+   Do not create a second one. If there are several (primary, icon, text), do the same in each, or in the one they all build on;
+   a press must be reported once.
+3. If there is none, create `AppButton` from [SHARED_BUTTON.md](SHARED_BUTTON.md), based on the button the app uses now.
+4. Ask the developer before replacing the app's existing buttons with it, and say how many buttons in how many files would
+   change. Without an answer, replace nothing: skip step 3, use one-off `tap` calls for the main buttons and mention the shared
+   button in your report.
+5. Write every name yourself, as fixed text in the code. Never take it from the label, a translated string, typed text or
+   content. Remove a `tap` call from the click code of a button that now has a `statName`.
+
+The one-off calls named below are the alternative, for single buttons and other controls.
 
 ### Native activities
 
@@ -467,7 +487,7 @@ public final class TesteloperStats {
 }
 ```
 
-In a click listener: `TesteloperStats.tap("buy");`
+Buttons: [shared button](SHARED_BUTTON.md#android-views). One-off, in a click listener: `TesteloperStats.tap("buy");`
 
 ### Jetpack Compose
 
@@ -506,8 +526,9 @@ private fun pageName(route: String): String =
         .take(40)
 ```
 
-Call `TesteloperPages(navController)` next to the `NavHost`, and `testeloperTap("buy")` in `onClick` handlers. Without
-Navigation Compose, call `Testeloper.screen("name")` from a `LaunchedEffect(Unit)` in each screen composable, through this file.
+Call `TesteloperPages(navController)` next to the `NavHost`. Buttons: [shared button](SHARED_BUTTON.md#jetpack-compose);
+one-off, `testeloperTap("buy")` in an `onClick` handler. Without Navigation Compose, call `Testeloper.screen("name")` from a
+`LaunchedEffect(Unit)` in each screen composable, through this file.
 
 ### Flutter
 
@@ -545,6 +566,8 @@ Add `navigatorObservers: [TesteloperObserver()]` to `MaterialApp` or `CupertinoA
 `RouteSettings(name: 'checkout')` or call `testeloperScreen('checkout')` when the page opens. If the app builds route names
 with ids or other user data in them (for example `/user/jane`), map them to fixed names.
 
+Buttons: [shared button](SHARED_BUTTON.md#flutter). One-off, in an `onPressed` handler: `testeloperTap('buy');`
+
 ### React Native
 
 The native module from section 4 already handles the calls. With React Navigation, on the navigation container:
@@ -560,14 +583,15 @@ const trackPage = () => screen(navigationRef.getCurrentRoute()?.name);
 ```
 
 Keep an existing `ref`, `onReady` or `onStateChange` and add these to it. With Expo Router, call `screen` from an effect in
-the root layout with `useSegments().join('/')`, never with `usePathname()`, which holds the filled-in values. In press
-handlers: `tap('buy')`.
+the root layout with `useSegments().join('/')`, never with `usePathname()`, which holds the filled-in values.
+
+Buttons: [shared button](SHARED_BUTTON.md#react-native). One-off, in a press handler: `tap('buy');`
 
 ### Unity
 
 `TesteloperBridge.cs` from section 4 already handles the calls. Call `TesteloperBridge.Page("menu")` when a scene or panel
-opens and `TesteloperBridge.Tap("play")` in button handlers. Underneath, this is
-`new AndroidJavaClass("com.yelora.testeloper.sdk.Testeloper").CallStatic("screen", "menu")`.
+opens. Buttons: [shared button](SHARED_BUTTON.md#unity); one-off, `TesteloperBridge.Tap("play")` in a button handler.
+Underneath, this is `new AndroidJavaClass("com.yelora.testeloper.sdk.Testeloper").CallStatic("screen", "menu")`.
 
 ## 6. Check the work
 
@@ -600,6 +624,7 @@ seen by Testeloper, so a line such as `Presence not accepted` is expected there.
 
 - The files you changed or added.
 - The level in use: basic or detailed.
+- At the detailed level: the button names, and whether they come from a shared button or from one-off calls.
 - Fill in Play Console's Data safety form and privacy policy for that level: the steps and the sentence are in
   [DATA_SAFETY.md](DATA_SAFETY.md).
 - Upload the build to the **closed testing** track (not internal testing), with a higher version code than the last upload.
@@ -610,7 +635,8 @@ seen by Testeloper, so a line such as `Presence not accepted` is expected there.
 ## 8. Removal before production
 
 1. Delete the dependency line, the JitPack repository line, the `DETAILED_STATS` manifest line, the files you added and every
-   call into them. Keep `android.useAndroidX=true` if other libraries need AndroidX.
+   call into them. A shared button stays: delete only its reporting line. Keep `android.useAndroidX=true` if
+   other libraries need AndroidX.
 2. Build the app.
 3. Once no build with the SDK is active on any track (internal, closed, open or production), update the Data safety form and
    the privacy policy again.

@@ -47,6 +47,10 @@ Testeloper.screen("menu");
 Testeloper.tap("play");
 ```
 
+For buttons, the recommended way is one shared button class or component that calls `tap` itself; each button then only gets a
+name. Copy-paste code for Android Views, Compose, Flutter, React Native and Unity: [SHARED_BUTTON.md](SHARED_BUTTON.md).
+Calling `tap` in a single button's click code works too.
+
 Names are 1 to 40 characters (letters, digits, space, `_ . - /`); other names are ignored. At most 60 pages and 60 buttons are
 kept per session. Use fixed names, never ids, e-mail addresses, names or typed text. Never collected: text on the screen, typed
 text, screenshots, screen recordings, touch positions.
@@ -107,6 +111,10 @@ sayfadır; tek activity içindeki sayfaları (Compose, fragment, Flutter, React 
 Testeloper.screen("menu");
 Testeloper.tap("play");
 ```
+
+Düğmeler için önerilen yol, `tap` çağrısını kendisi yapan tek bir ortak düğme sınıfı ya da bileşenidir; düğmelere yalnız ad
+verirsiniz. Android Views, Compose, Flutter, React Native ve Unity için hazır kod: [SHARED_BUTTON.md](SHARED_BUTTON.md#türkçe).
+Tek bir düğmenin tıklama kodunda `tap` çağırmak da olur.
 
 Adlar 1 ile 40 karakterdir (harf, rakam, boşluk, `_ . - /`); başka adlar yok sayılır. Oturum başına en fazla 60 sayfa ve
 60 düğme tutulur. Sabit adlar kullanın; kimlik, e-posta, isim ya da yazılan metin koymayın. Hiç toplanmayanlar: ekrandaki
